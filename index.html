@@ -345,7 +345,7 @@ function pintarTandas() {
       (abierta ? '<div class="cuerpo">' + g.items.map(x => { const k = provDe(x);
         const ce = tab === 'cen' && /^\d+$/.test(x.id) ? CTL[x.id] : null;
         return '<div class="fila' + (x.nuevo ? ' nuevo' : '') + '"' + (tab === 'cen' && /^\d+$/.test(x.id) ? ' data-cid="' + esc(x.id) + '"' : '') + '><span class="n">' + numLindo(x.id) + '</span>' +
-          (ce ? '<span class="ck ' + (ce.e === 'ok' ? 'ok">✓' : 'fa">✕') + '</span>' : '') +
+          (ce ? '<span class="ck ' + (ce.e === 'ok' ? 'ok">✓' : 'fa">✕ No llegó') + '</span>' : '') +
           '<span class="p" style="background:' + colorRec(k) + '">' + esc(k) + '</span><span class="h"><b style="color:var(--tx)">' + (x.t ? hhmm(x.t) : '') + '</b></span></div>'; }).join('') + '</div>' : '') +
       '</div>';
   }).join('');
@@ -367,16 +367,17 @@ function tocarCtl(id) {
   if (ce && ce.e === 'ok') {
     modal('<div style="font-size:20px;font-weight:800">↩ ¿Descontrolar?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
       '<div class="mut">' + esc(prov) + ' · controlado ' + cuando(ce.t) + '</div>' +
-      '<div class="aviso rojo" style="margin:12px 0 16px">Vuelve a <b>Sin controlar</b> (el proveedor deja de verlo como "Llegó ✓"). Es para cuando se marcó por error.</div>' +
+      '<div class="aviso rojo" style="margin:12px 0 12px">Pasa a <b>✕ No llegó</b>. Para confirmar, escribí los <b>últimos 4 números</b>:</div>' +
+      '<input type="text" id="ult4" inputmode="numeric" maxlength="4" placeholder="····" style="font:700 24px ui-monospace,monospace;text-align:center;letter-spacing:8px;margin-bottom:12px">' +
       '<button class="big" data-m="si" style="background:#c62828;color:#fff">↩ Descontrolar</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (q) => {
+      const fin = ($('#ult4') || {}).value || '';
       if (q !== 'si') return;
-      if (!confirm('2 de 3 — ¿Seguro? El paquete ' + id + ' NO está controlado.')) return;
-      const fin = prompt('3 de 3 — Para confirmar, escribí los ÚLTIMOS 4 NÚMEROS del envío:');
-      if (fin === null) return;
       if (String(fin).replace(/\D/g, '') !== id.slice(-4)) { alert('No coinciden los últimos 4 números. No se sacó nada.'); return; }
-      try { await api('places/ctl', { quitar: [id] }); delete CTL[id]; pintarRec(); sonar(true); }
+      try { await api('places/ctl', { noLlego: [{ id, prov: x.prov || '' }] }); CTL[id] = { e: 'falta', t: Date.now(), p: x.prov || '' }; pintarRec(); sonar(true); }
       catch (e) { alert('No se pudo: ' + e.message); }
     });
+    setTimeout(() => { const i = $('#ult4'); if (i) i.focus(); }, 50);
+    frenarDobleToque();
     return;
   }
   modal('<div style="font-size:20px;font-weight:800">✓ ¿Marcar como controlado?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
@@ -387,6 +388,13 @@ function tocarCtl(id) {
     try { const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] }); CTL[id] = { e: 'ok', t, p: x.prov || '' }; pintarRec(); sonar(true); }
     catch (e) { alert('No se pudo: ' + e.message); }
   });
+  frenarDobleToque();
+}
+// los botones del cartel quedan apagados un momento: un doble toque sin querer no confirma nada
+function frenarDobleToque() {
+  const bs = [...document.querySelectorAll('#modal [data-m]')];
+  bs.forEach(b => { b.style.pointerEvents = 'none'; b.style.opacity = '.5'; });
+  setTimeout(() => bs.forEach(b => { b.style.pointerEvents = ''; b.style.opacity = ''; }), 800);
 }
 
 /* ---------- CARGAR PDF ---------- */
