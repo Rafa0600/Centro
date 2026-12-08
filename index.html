@@ -187,7 +187,7 @@
 <div id="scan" hidden>
   <div class="sbar"><b>📷 Controlar · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
   <div class="vid"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="flash" id="scFlash"></div></div>
-  <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div></div>
+  <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="big ok" id="scFin" style="padding:14px">✅ Terminar control</button><button class="big sec" id="scCan" style="flex:0 0 auto;width:auto;padding:14px 16px">Cancelar</button></div></div>
 </div>
 <div id="modal"><div></div></div>
 
@@ -336,7 +336,9 @@ function pintarRec() {
         '<div class="kpis"><div class="kpi"><b>' + ks.filter(k => k !== 'Sin proveedor' && k !== 'Devoluciones').length + '</b><span>proveedores</span></div>' +
           '<div class="kpi"><b>' + (viejo && viejo.t ? (diasAtras(viejo.t) ? diaTxt(viejo.t).replace(/^\S+ (?=\d)/, '') : hhmm(viejo.t)) : '—') + '</b><span>el más viejo</span></div>' +
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
-        '<button class="big ok" id="btnScan" style="margin-top:10px">📷 Controlar con cámara</button>' +
+        (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">📷 Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
+            : '<button class="big ok" id="btnScan" style="margin-top:10px">📷 Controlar con cámara</button>') +
+        '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   } else
   $('#recCab').innerHTML =
@@ -347,6 +349,7 @@ function pintarRec() {
     '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   if ($('#actYa')) $('#actYa').onclick = async () => { await pedirActualizar(true); cargarRec(); };
   if ($('#btnScan')) $('#btnScan').onclick = abrirScan;
+  if ($('#btnReps')) $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
   $('#recBusca').oninput = (e) => { recBusca = e.target.value.replace(/\s/g, ''); pintarTandas(); };
@@ -446,8 +449,9 @@ function mejorCam(ds) {
 async function abrirScan() {
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
-  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] };
+  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] }; bajarNombres();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
+  if (VJ) scMostrar('', 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.');
   scMostrar('', 'Abriendo la cámara…');
   try {
     SC.det = detector();
@@ -461,7 +465,7 @@ async function abrirScan() {
     $('#scCam').innerHTML = ds.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || 'Cámara ' + (i + 1)) + (d.deviceId === mejorCam(ds) ? ' ★' : '') + '</option>').join('');
     $('#scCam').value = st.getVideoTracks()[0].getSettings().deviceId || quiero;
     SC.det = await SC.det;
-    scMostrar('', 'Apuntá al QR o al código de barras de la etiqueta.');
+    scMostrar('', VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
     scLoop();
   } catch (e) { scMostrar('mal', '⚠ ' + esc(e.message || e) + '<div style="font-size:13px;opacity:.8;margin-top:4px">Revisá el permiso de cámara para esta app.</div>'); }
 }
@@ -502,11 +506,10 @@ function scMostrar(cl, html) {
   clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
 }
 function scTotal() {
-  // apenas se escanea uno ya se sabe el proveedor: cuenta solo los de ese proveedor
-  const prov = SC && SC.prov;
-  const L = REC.filter(r => /^\d+$/.test(r.id) && (!prov || provDe(r) === prov)), ok = L.filter(r => CTL[r.id] && CTL[r.id].e === 'ok').length;
-  $('#scTot').innerHTML = (prov ? '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(prov) + '</div>' : '<div style="font-size:14px;font-weight:600;opacity:.7">Todo el centro</div>') +
-    '✓ ' + ok + ' de ' + L.length + ' <small>· quedan ' + (L.length - ok) + '</small>';
+  if (!VJ) { $('#scTot').innerHTML = '<div style="font-size:14px;font-weight:600;opacity:.75">Escaneá el primero: de ahí sale el proveedor</div>'; return; }
+  const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length;
+  $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(VJ.prov) + '</div>✓ ' + n + ' de ' + tot + ' <small>· quedan ' + (tot - n) + '</small>' +
+    (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro</small>' : '');
 }
 function scFlash(cl) { const f = $('#scFlash'); f.className = 'flash'; void f.offsetWidth; f.className = 'flash ' + cl; }
 // vibración: Android con vibrate(); iPhone (iOS 18+) no tiene vibrate, pero tocar un interruptor "switch" da un golpecito háptico
@@ -529,18 +532,142 @@ async function scCodigo(raw) {
   if (id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
-  const ce = CTL[id];
-  if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '')); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
-  if (ce && ce.e === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado · ' + esc(prov)); SC.prov = prov; scTotal(); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
-  SC.ocupado = true;
+  const nom = NOMBRES[id] ? ' · ' + esc(NOMBRES[id]) : '';
+  const antes = CTL[id] && CTL[id].e === 'ok';
+  if (!VJ) {
+    if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '') + '<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
+    // primer paquete: de él sale el proveedor. Lo que hay que controlar = lo de ese proveedor que todavía no está ✓
+    VJ = { prov, inicio: ahora, esp: REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && !(CTL[r.id] && CTL[r.id].e === 'ok')).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+    guardarVj();
+  }
+  const esp = VJ.esp.find(e => e.id === id);
+  if (VJ.ok[id] || VJ.otros.some(o => o.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>↺ Ya lo escaneaste' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (esp) {
+    VJ.ok[id] = ahora; guardarVj(); SC.n++; $('#scCnt').textContent = SC.n;
+    const n = VJ.esp.filter(e => VJ.ok[e.id]).length, tot = VJ.esp.length;
+    scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + nom + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
+    scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
+  }
+  if (x && antes && provDe(x) === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  // no es de este control: de otro proveedor o no cargado → va al reporte como "trajo además"
+  VJ.otros.push({ id, prov: x ? prov : '', t: ahora }); guardarVj(); scTotal();
+  scMostrar(x ? 'ya' : 'mal', '<span class="n">' + numLindo(id) + '</span><br>✋ ' + (x ? 'Es de <b>' + esc(prov) + '</b>' : 'No figura en la lista del centro') + nom + '<br><small>Va al reporte como "trajo además"</small>');
+  scHist(id, x ? 'ya' : 'mal'); scFlash(x ? 'ya' : 'mal'); vibrar(3); sonar(false);
+}
+
+/* ---- viaje en curso (queda guardado aunque cierres la app) ---- */
+let VJ = ls.get('cen-viaje', null);
+const guardarVj = () => ls.set('cen-viaje', VJ);
+let NOMBRES = ls.get('cen-nombres', {});
+async function bajarNombres() { try { const j = await api('places/nombres'); if (j && j.lista) { NOMBRES = j.lista; ls.set('cen-nombres', NOMBRES); } } catch (_) {} }
+$('#scCan').onclick = () => {
+  if (!VJ) { cerrarScan(); return; }
+  if (!confirm('¿Cancelar el control de ' + VJ.prov + '?\nSe pierde lo escaneado (no se guardó nada todavía).')) return;
+  VJ = null; ls.set('cen-viaje', null); SC.hist = []; $('#scHist').innerHTML = ''; scTotal(); scMostrar('', 'Control cancelado. Escaneá para empezar otro.');
+};
+$('#scFin').onclick = async () => {
+  if (!VJ) { cerrarScan(); return; }
+  const fal = VJ.esp.filter(e => !VJ.ok[e.id]), n = VJ.esp.length - fal.length;
+  if (!confirm('Control de ' + VJ.prov + '\n\nLlegaron ' + n + ' de ' + VJ.esp.length + (fal.length ? '\nFALTAN ' + fal.length : '\n✅ Llegaron todos') + (VJ.otros.length ? '\nTrajo además ' + VJ.otros.length : '') + '\n\n¿Cerrar el control? (queda guardado y se arma el reporte)')) return;
+  const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
   try {
-    const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] });
-    CTL[id] = { e: 'ok', t, p: x.prov || '' }; SC.n++; $('#scCnt').textContent = SC.n;
-    const quedan = REC.filter(r => provDe(r) === prov && !(CTL[r.id] && CTL[r.id].e === 'ok')).length;
-    scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ Controlado · <b>' + esc(prov) + '</b>' + (quedan ? ' · faltan ' + quedan : ' · ¡completo!'));
-    SC.prov = prov; scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true);
-  } catch (e) { SC.ultId = ''; scMostrar('mal', '⚠ No se pudo guardar: ' + esc(e.message)); scFlash('mal'); vibrar(3); sonar(false); }
-  finally { if (SC) SC.ocupado = false; }
+    const t = Date.now(), enLista = VJ.otros.filter(o => o.prov);
+    await api('places/ctl', {
+      ok: Object.keys(VJ.ok).map(id => ({ id, prov: VJ.prov, t: VJ.ok[id] })).concat(enLista.map(o => ({ id: o.id, prov: o.prov, t: o.t }))),
+      falta: fal.map(e => ({ id: e.id, prov: VJ.prov })) });
+    Object.keys(VJ.ok).forEach(id => { CTL[id] = { e: 'ok', t: VJ.ok[id], p: VJ.prov }; });
+    enLista.forEach(o => { CTL[o.id] = { e: 'ok', t: o.t, p: o.prov }; });
+    fal.forEach(e => { if (!(CTL[e.id] && CTL[e.id].e === 'ok')) CTL[e.id] = { e: 'falta', t, p: VJ.prov }; });
+    await bajarNombres();
+    const r = { prov: VJ.prov, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
+      faltan: fal.map(e => ({ id: e.id, t: e.t, nom: NOMBRES[e.id] || '' })),
+      agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: NOMBRES[o.id] || '' })) };
+    const h = ls.get('cen-ctl-hist', []); h.unshift(r); ls.set('cen-ctl-hist', h.slice(0, 40));
+    VJ = null; ls.set('cen-viaje', null);
+    cerrarScan(); verReporte(r);
+  } catch (e) { alert('No se pudo guardar el control: ' + e.message + '\nProbá de nuevo (lo escaneado sigue guardado en el celu).'); }
+  finally { btn.disabled = false; btn.textContent = '✅ Terminar control'; }
+};
+
+/* ---- reporte del control: para mandárselo al proveedor (imagen + texto) ---- */
+const fechaLarga = (t) => new Date(t).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+function repTexto(r) {
+  return '📦 Control ' + r.prov + ' — ' + new Date(r.fin).toLocaleDateString('es-AR') + ' ' + hhmm(r.fin) + '\n' +
+    'Cargados: ' + r.total + ' · Llegaron: ' + r.llegaron + ' · FALTAN: ' + r.faltan.length + '\n' +
+    (r.faltan.length ? '\nNo llegaron:\n' + r.faltan.map((x, i) => (i + 1) + '. ' + x.id + (x.nom ? ' — ' + x.nom : '')).join('\n') + '\n' : '\n✅ Llegaron todos\n') +
+    (r.agregados.length ? '\nTrajo además (' + r.agregados.length + '):\n' + r.agregados.map(o => '• ' + o.id + (o.nom ? ' — ' + o.nom : '') + (o.prov && o.prov !== r.prov ? ' (' + o.prov + ')' : '')).join('\n') + '\n' : '');
+}
+function repImagen(r) {
+  const W = 760, pad = 34, fila = 40;
+  const H = 250 + (r.faltan.length ? 50 + r.faltan.length * fila : 70) + (r.agregados.length ? 50 + r.agregados.length * 32 : 0) + 50;
+  const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2;
+  const g = cv.getContext('2d'); g.scale(2, 2);
+  const corto = (txt, max) => { txt = String(txt || ''); while (txt && g.measureText(txt).width > max) txt = txt.slice(0, -2); return txt; };
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, '#0d47a1'); grad.addColorStop(1, '#1976d2');
+  g.fillStyle = grad; g.fillRect(0, 0, W, 92);
+  g.fillStyle = '#fff'; g.font = '800 30px system-ui,sans-serif'; g.fillText('📦 Control de pedido', pad, 44);
+  g.font = '600 20px system-ui,sans-serif'; g.fillText(corto(r.prov + '  ·  ' + fechaLarga(r.fin) + ' ' + hhmm(r.fin), W - pad * 2), pad, 76);
+  const cajas = [['Cargados', r.total, '#334155', '#f1f5f9'], ['Llegaron', r.llegaron, '#166534', '#dcfce7'], ['Faltan', r.faltan.length, r.faltan.length ? '#b91c1c' : '#166534', r.faltan.length ? '#fee2e2' : '#dcfce7']];
+  const cw = (W - pad * 2 - 24) / 3;
+  cajas.forEach(([t, n, fg, bg], i) => {
+    const x = pad + i * (cw + 12), y = 112;
+    g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x, y, cw, 104, 16) : g.rect(x, y, cw, 104); g.fill();
+    g.fillStyle = fg; g.textAlign = 'center'; g.font = '900 52px system-ui,sans-serif'; g.fillText(String(n), x + cw / 2, y + 62);
+    g.font = '700 17px system-ui,sans-serif'; g.fillText(t.toUpperCase(), x + cw / 2, y + 90); g.textAlign = 'left';
+  });
+  let y = 250;
+  if (r.faltan.length) {
+    g.fillStyle = '#b91c1c'; g.font = '800 22px system-ui,sans-serif'; g.fillText('❌ No llegaron (' + r.faltan.length + ')', pad, y + 10); y += 50;
+    r.faltan.forEach((x, i) => {
+      const fy = y + i * fila;
+      if (i % 2 === 0) { g.fillStyle = '#f8fafc'; g.fillRect(pad, fy - 26, W - pad * 2, fila - 4); }
+      g.fillStyle = '#94a3b8'; g.font = '600 16px system-ui,sans-serif'; g.fillText((i + 1) + '.', pad + 8, fy);
+      const id = String(x.id); g.fillStyle = '#0f172a'; g.font = '700 22px ui-monospace,Menlo,monospace'; g.fillText(id.slice(0, -4), pad + 46, fy);
+      const w1 = g.measureText(id.slice(0, -4)).width; g.fillStyle = '#b91c1c'; g.font = '900 22px ui-monospace,Menlo,monospace'; g.fillText(id.slice(-4), pad + 46 + w1, fy);
+      g.fillStyle = '#334155'; g.font = '600 17px system-ui,sans-serif'; g.fillText(corto(x.nom || '', W - pad - 270 - 8), pad + 270, fy);
+    });
+    y += r.faltan.length * fila + 14;
+  } else { g.fillStyle = '#166534'; g.font = '800 26px system-ui,sans-serif'; g.fillText('✅ Llegaron todos los paquetes', pad, y + 20); y += 70; }
+  if (r.agregados.length) {
+    g.fillStyle = '#9a3412'; g.font = '800 20px system-ui,sans-serif'; g.fillText('➕ Trajo además (' + r.agregados.length + ')', pad, y + 10); y += 38;
+    r.agregados.forEach(o => { g.fillStyle = '#334155'; g.font = '600 18px system-ui,sans-serif'; g.fillText(corto(o.id + (o.nom ? '  ·  ' + o.nom : '') + (o.prov && o.prov !== r.prov ? '  (' + o.prov + ')' : ''), W - pad * 2 - 8), pad + 8, y); y += 32; });
+  }
+  g.fillStyle = '#94a3b8'; g.font = '500 13px system-ui,sans-serif'; g.fillText('Mikra · Centro de envío', pad, H - 18);
+  return new Promise(res => cv.toBlob(res, 'image/png'));
+}
+function verReporte(r) {
+  const fal = r.faltan;
+  modal('<div style="font-size:20px;font-weight:800">' + (fal.length ? '❌' : '✅') + ' ' + esc(r.prov) + ' — ' + (fal.length ? 'faltan ' + fal.length : 'llegaron todos') + '</div>' +
+    '<div class="mut">' + fechaLarga(r.fin) + ' ' + hhmm(r.fin) + '</div>' +
+    '<div class="kpis"><div class="kpi"><b>' + r.total + '</b><span>cargados</span></div><div class="kpi"><b style="color:var(--ok)">' + r.llegaron + '</b><span>llegaron</span></div><div class="kpi"><b style="color:' + (fal.length ? 'var(--mal)' : 'var(--ok)') + '">' + fal.length + '</b><span>faltan</span></div></div>' +
+    (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron</div><div class="lista-m">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. ' + numLindo(x.id) + '</span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
+    (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m">' + r.agregados.map(o => '<div class="fila"><span class="n">' + numLindo(o.id) + '</span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
+    '<div id="repMsg" class="mut" style="min-height:18px;margin-top:8px"></div>' +
+    '<button class="big ok" id="repShare" style="margin-top:6px">📤 Mandar reporte</button>' +
+    '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar texto</button>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button>', () => {});
+  const msg = (t, c) => { const m = $('#repMsg'); if (m) { m.textContent = t; m.style.color = c || ''; } };
+  const arch = 'Control ' + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.png';
+  const blobP = repImagen(r);                     // se arma ya, así el toque en Mandar comparte al instante
+  $('#repShare').onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      const file = new File([await blobP], arch, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: repTexto(r) }); msg('📤 Listo', 'var(--ok)'); return; }
+      if (navigator.share) { await navigator.share({ text: repTexto(r) }); msg('📤 Listo', 'var(--ok)'); return; }
+      await navigator.clipboard.writeText(repTexto(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)');
+    } catch (er) { if (er && er.name !== 'AbortError') msg('No se pudo: ' + er.message, 'var(--mal)'); }
+  };
+  $('#repTxt').onclick = async (e) => { e.stopPropagation(); try { await navigator.clipboard.writeText(repTexto(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)'); } catch (er) { msg('No se pudo copiar', 'var(--mal)'); } };
+}
+function verReportes() {
+  const h = ls.get('cen-ctl-hist', []);
+  modal('<div style="font-size:20px;font-weight:800;margin-bottom:8px">🗂 Reportes de controles</div>' +
+    (h.length ? h.map((r, i) => '<div class="trab" data-rep="' + i + '"><div class="l1"><b>' + esc(r.prov) + '</b><span class="est" style="background:' + (r.faltan.length ? '#ffebee;color:#c62828' : '#e8f5e9;color:#2e7d32') + '">' + r.llegaron + '/' + r.total + (r.faltan.length ? ' · faltan ' + r.faltan.length : ' ✓') + '</span></div><div class="mut">' + diaTxt(r.fin) + ' ' + hhmm(r.fin) + '</div></div>').join('')
+      : '<div class="vacio">Todavía no hay controles hechos desde este celular.</div>') +
+    '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
+  $('#modal').addEventListener('click', function f(e) { const d = e.target.closest('[data-rep]'); if (!d) return; $('#modal').removeEventListener('click', f); verReporte(h[+d.dataset.rep]); }, true);
 }
 
 /* ---------- CARGAR PDF ---------- */
