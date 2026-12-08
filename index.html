@@ -647,8 +647,7 @@ $('#instalar').onclick = async () => { if (!pedidoInstalar) return; pedidoInstal
    Cada proveedor entra a rafa0600.github.io/Proveedor con SU usuario y clave y ve solo lo suyo.
    Acá se crean, se les dan permisos y se les apaga el acceso. */
 const PV_URL = 'https://rafa0600.github.io/Proveedor/';
-const PERMS = [['escanear', '📷 Escanear paquetes', 'Con el celu marca los que trae (quedan "en camino")'],
-  ['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas para marcar los que trae (solo de los Seller ID de abajo)']];
+const PERMS = [['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas para marcar los que trae (solo de los Seller ID de abajo)']];
 const remNorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const remsDe = (nombre) => (AJ.remitentes || {})[remNorm(nombre)] || [];
 const nombreDeRem = (id) => { for (const [n, l] of Object.entries(AJ.remitentes || {})) if (l.includes(id)) return n; return ''; };
@@ -705,6 +704,8 @@ function pintarAjustes(m) {
 function formAcceso(m, a) {
   const sel = new Set(a ? a.provs : []), perm = { ...(a ? a.permisos : {}) };
   const rems = new Set(a ? (a.remits || []) : []);
+  // cuenta que nunca tuvo PDF: se proponen ya marcados los Seller ID de sus proveedores
+  if (a && !rems.size && !a.permisos.pdf) a.provs.forEach(n => remsDe(n).forEach(r => rems.add(r)));
   const c = m.querySelector('#ajc');
   const nombres = [...new Set([...AJ.nombres, ...sel])];
   c.innerHTML = '<div class="acc form"><b style="font-size:16px">' + (a ? '✏️ ' + esc(a.usuario) : '＋ Acceso nuevo') + '</b>' +
@@ -730,10 +731,10 @@ function formAcceso(m, a) {
   // Seller ID (remitente de la etiqueta) que puede subir en PDF
   const pintarRems = () => {
     const box = c.querySelector('#frm');
-    box.style.display = perm.pdf ? '' : 'none';
+    box.style.opacity = perm.pdf ? '' : '.5';   // siempre a la vista; gris si el PDF está apagado
     const suyos = [...new Set([...sel].flatMap(remsDe))];
     const todos = [...new Set([...suyos, ...rems])];
-    box.innerHTML = '<div class="mut" style="margin-bottom:6px">Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
+    box.innerHTML = '<div class="mut" style="margin-bottom:6px">' + (perm.pdf ? '' : '⚠ Prendé "Subir PDF" para que lo pueda usar. ') + 'Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
       '<div class="pick" style="max-height:none">' + (todos.length ? todos.map(r => {
         const n = nombreDeRem(r);
         return '<span class="' + (rems.has(r) ? 'on' : '') + '" data-r="' + esc(r) + '">' + (rems.has(r) ? '✓ ' : '') + '#' + esc(r) + (n ? ' <small style="opacity:.75">' + esc(n) + '</small>' : '') + '</span>';
