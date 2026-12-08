@@ -600,6 +600,66 @@ $('#scFin').onclick = async () => {
 /* ---- reporte del control: para mandárselo al proveedor (imagen + texto) ---- */
 const mlVenta = (id) => 'https://vendedores.mercadolibre.com.ar/ventas/omni/listado?filters=&sort=DATE_CLOSED_DESC&subFilters=&search=' + id;
 const fechaLarga = (t) => new Date(t).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+/* ---- reporte en PDF: cada número es un link a esa venta en Mercado Libre ---- */
+const ML_VENTA_PDF = 'https://vendedores.mercadolibre.com.ar/ventas/omni/listado?filters=&sort=DATE_CLOSED_DESC&subFilters=&search=';
+function repResumen(r) {
+  const f = new Date(r.fin), cuando = f.getDate() + '/' + (f.getMonth() + 1) + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0');
+  const n = r.faltan.length;
+  return (n ? '🔴 Control ' + r.prov + ' (' + cuando + '): llegaron ' + r.llegaron + ' de ' + r.total + ', faltaron ' + n + '. El detalle va en el PDF.'
+            : '✅ Control ' + r.prov + ' (' + cuando + '): llegaron los ' + r.total + ', todo bien controlado.') +
+    (r.agregados.length ? ' Trajo además ' + r.agregados.length + (r.agregados.length === 1 ? ' paquete' : ' paquetes') + ' de otro proveedor.' : '');
+}
+function repPdf(r, jsPDF) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, H = 297, M = 14, fila = 8.2;
+  const f = new Date(r.fin);
+  const fecha = f.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0');
+  const limpio = (t) => String(t || '').replace(/[^\x20-\x7E -ÿ]/g, '').trim();   // la fuente del PDF no tiene emojis
+  let y = 0, pag = 1;
+  const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Mikra · Centro de envío' + (pag > 1 || r.faltan.length > 25 ? '   ·   página ' + pag : ''), M, H - 8); };
+  const nueva = () => { pie(); doc.addPage(); pag++; y = M + 4; };
+  // encabezado
+  doc.setFillColor(13, 71, 161); doc.rect(0, 0, W, 28, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Control de pedido', M, 13);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio(r.prov) + '  ·  ' + fecha, M, 21);
+  // cajas
+  const cajas = [['CARGADOS', r.total, [51, 65, 85], [241, 245, 249]], ['LLEGARON', r.llegaron, [22, 101, 52], [220, 252, 231]],
+    ['FALTAN', r.faltan.length, r.faltan.length ? [185, 28, 28] : [22, 101, 52], r.faltan.length ? [254, 226, 226] : [220, 252, 231]]];
+  const cw = (W - 2 * M - 8) / 3;
+  cajas.forEach(([t, n, fg, bg], i) => {
+    const x = M + i * (cw + 4);
+    doc.setFillColor(...bg); doc.roundedRect(x, 34, cw, 24, 3, 3, 'F');
+    doc.setTextColor(...fg); doc.setFont('helvetica', 'bold'); doc.setFontSize(24); doc.text(String(n), x + cw / 2, 47, { align: 'center' });
+    doc.setFontSize(8.5); doc.text(t, x + cw / 2, 54, { align: 'center' });
+  });
+  y = 68;
+  const lista = (titulo, col, items, extra) => {
+    doc.setTextColor(...col); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(titulo, M, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139); doc.text('Tocá el número para abrir la venta', W - M, y, { align: 'right' });
+    y += 7;
+    items.forEach((x, i) => {
+      if (y > H - 18) nueva();
+      if (i % 2 === 0) { doc.setFillColor(248, 250, 252); doc.rect(M, y - 5.4, W - 2 * M, fila - 0.6, 'F'); }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(148, 163, 184); doc.text((i + 1) + '.', M + 2, y);
+      doc.setFont('courier', 'bold'); doc.setFontSize(12); doc.setTextColor(21, 101, 192);
+      const id = String(x.id); doc.textWithLink(id, M + 11, y, { url: ML_VENTA_PDF + id });
+      const w = doc.getTextWidth(id); doc.setDrawColor(21, 101, 192); doc.setLineWidth(0.2); doc.line(M + 11, y + 0.8, M + 11 + w, y + 0.8);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(51, 65, 85);
+      let nom = limpio(x.nom) + (extra ? extra(x) : '');
+      while (nom && doc.getTextWidth(nom) > W - M - (M + 60) - 2) nom = nom.slice(0, -2);
+      doc.text(nom, M + 60, y);
+      y += fila;
+    });
+    y += 6;
+  };
+  if (r.faltan.length) lista('No llegaron (' + r.faltan.length + ')', [185, 28, 28], r.faltan);
+  else { doc.setTextColor(22, 101, 52); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('Llegaron todos los paquetes', M, y + 2); y += 14; }
+  if (r.agregados.length) { if (y > H - 40) nueva(); lista('Trajo además (' + r.agregados.length + ')', [154, 52, 18], r.agregados, (o) => o.prov && o.prov !== r.prov ? '  (' + limpio(o.prov) + ')' : ''); }
+  pie();
+  return doc.output('blob');
+}
+const JSPDF = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
+async function pdfDe(r) { if (!window.jspdf) await cargarScript(JSPDF); return repPdf(r, window.jspdf.jsPDF); }
 function repTexto(r) {
   return '📦 Control ' + r.prov + ' — ' + new Date(r.fin).toLocaleDateString('es-AR') + ' ' + hhmm(r.fin) + '\n' +
     'Cargados: ' + r.total + ' · Llegaron: ' + r.llegaron + ' · FALTAN: ' + r.faltan.length + '\n' +
@@ -654,22 +714,23 @@ function verReporte(r) {
     (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:none">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
     (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:none">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
     '<div id="repMsg" class="mut" style="min-height:18px;margin-top:8px"></div>' +
-    '<button class="big ok" id="repShare" style="margin-top:6px">📤 Mandar reporte</button>' +
-    '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar texto</button>' +
+    '<button class="big ok" id="repShare" style="margin-top:6px">📤 Mandar reporte (PDF)</button>' +
+    '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar resumen</button>' +
     '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button>', () => {});
   const msg = (t, c) => { const m = $('#repMsg'); if (m) { m.textContent = t; m.style.color = c || ''; } };
-  const arch = 'Control ' + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.png';
-  const blobP = repImagen(r);                     // se arma ya, así el toque en Mandar comparte al instante
+  const arch = 'Control ' + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.pdf';
+  const blobP = pdfDe(r);                         // se arma ya, así el toque en Mandar comparte al instante
+  blobP.catch(() => {});
   $('#repShare').onclick = async (e) => {
     e.stopPropagation();
     try {
-      const file = new File([await blobP], arch, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: repTexto(r) }); msg('📤 Listo', 'var(--ok)'); return; }
-      if (navigator.share) { await navigator.share({ text: repTexto(r) }); msg('📤 Listo', 'var(--ok)'); return; }
-      await navigator.clipboard.writeText(repTexto(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)');
+      const file = new File([await blobP], arch, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: repResumen(r) }); msg('📤 Listo', 'var(--ok)'); return; }
+      if (navigator.share) { await navigator.share({ text: repResumen(r) }); msg('📤 Listo', 'var(--ok)'); return; }
+      await navigator.clipboard.writeText(repResumen(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)');
     } catch (er) { if (er && er.name !== 'AbortError') msg('No se pudo: ' + er.message, 'var(--mal)'); }
   };
-  $('#repTxt').onclick = async (e) => { e.stopPropagation(); try { await navigator.clipboard.writeText(repTexto(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)'); } catch (er) { msg('No se pudo copiar', 'var(--mal)'); } };
+  $('#repTxt').onclick = async (e) => { e.stopPropagation(); try { await navigator.clipboard.writeText(repResumen(r)); msg('📋 Texto copiado: pegalo en WhatsApp', 'var(--ok)'); } catch (er) { msg('No se pudo copiar', 'var(--mal)'); } };
 }
 function verReportes() {
   const h = ls.get('cen-ctl-hist', []);
