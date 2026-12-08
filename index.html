@@ -420,6 +420,14 @@ async function idsDelPdf(file) {
       if (c) { ids.push({ id: c, rem }); buscar = false; }
     });
     if (ids.length === antes) { const c = ls.map(once).find(Boolean); if (c) ids.push({ id: c, rem }); }
+    // nombre del comprador: "Nombre Apellido (NICK)" antes de "Domicilio:" (a veces el (NICK) baja a otra línea)
+    let nom = '';
+    ls.forEach((l, i) => {
+      if (nom || !/^Domicilio/i.test(ls[i + 1] || '')) return;
+      const m = l.match(/^(.*?)\s*\([^()]*\)\s*$/);
+      nom = (m ? (m[1].trim() || ls[i - 1] || '') : l).replace(/\([^()]*\)/g, '').trim().slice(0, 80);
+    });
+    if (nom) for (let k = antes; k < ids.length; k++) ids[k].nom = nom;
   }
   return { ids, paginas: doc.numPages };
 }
@@ -442,6 +450,9 @@ async function leerArchivos(files, compartido) {
       paginas += r.paginas; r.ids.forEach(x => { if (!vistos.has(x.id)) { vistos.add(x.id); envios.push(x); } });
     } catch (err) { malos.push(f.name + ' (' + err.message + ')'); }
   }
+  // nombre de cada comprador → nube (lo ve el proveedor en su app), aunque ya esté todo escaneado
+  const conNom = envios.filter(x => x.nom).map(x => ({ id: x.id, nom: x.nom }));
+  if (conNom.length) api('places/nombres', { pares: conNom }).catch(() => {});
   const noms = files.map(f => f.name.replace(/\.pdf$/i, '').replace(/ \(\d+\)$/, ''));
   const nombre = files.length > 1 ? noms[0] + ' · ' + files.length + ' PDFs' : noms[0];
   PDF = { nombre, envios, paginas, malos, compartido, repes, nArch: files.length, ya: { recibidos: {}, pdfs: {} } };
