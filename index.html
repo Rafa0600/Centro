@@ -131,6 +131,23 @@
   .perm { display:flex; align-items:center; gap:10px; padding:8px 2px; border-top:1px solid var(--bd); font-size:14px; }
   .rems { padding:4px 2px 10px; } .rems .acts input { padding:7px 10px; border:1px solid var(--bd); border-radius:8px; font-size:14px; }
   .perm div { flex:1; } .perm small { display:block; color:var(--mut); font-size:12px; }
+  /* 📷 controlar con cámara */
+  #scan { position:fixed; inset:0; z-index:30; background:#000; display:flex; flex-direction:column; color:#fff; }
+  #scan .sbar { display:flex; align-items:center; gap:8px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px; background:rgba(0,0,0,.6); }
+  #scan .sbar b { flex:1; font-size:17px; }
+  #scan .sbar button, #scan .sbar select { border:0; border-radius:10px; padding:8px 12px; font:700 14px system-ui,sans-serif; background:rgba(255,255,255,.18); color:#fff; }
+  #scan .sbar select { max-width:46vw; }
+  #scan .vid { position:relative; flex:1; overflow:hidden; }
+  #scan video { width:100%; height:100%; object-fit:cover; }
+  #scan .marco { position:absolute; left:10%; right:10%; top:28%; bottom:28%; border:3px solid rgba(255,255,255,.85); border-radius:18px; box-shadow:0 0 0 2000px rgba(0,0,0,.25); transition:border-color .2s; }
+  #scan .marco.ok { border-color:#22c55e; } #scan .marco.ya { border-color:#facc15; } #scan .marco.mal { border-color:#ef4444; }
+  #scan .res { background:#111; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  #scan .ult { border-radius:14px; padding:12px 14px; font-size:16px; line-height:1.3; background:#1f2937; min-height:64px; }
+  #scan .ult.ok { background:#14532d; } #scan .ult.ya { background:#713f12; } #scan .ult.mal { background:#7f1d1d; }
+  #scan .ult .n { font:800 22px ui-monospace,monospace; }
+  #scan .hist { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; font:600 12px ui-monospace,monospace; }
+  #scan .hist span { border-radius:8px; padding:2px 7px; background:#1f2937; }
+  #scan .hist span.ok { background:#166534; } #scan .hist span.ya { background:#854d0e; } #scan .hist span.mal { background:#991b1b; }
 </style>
 </head>
 <body>
@@ -162,6 +179,11 @@
     <div class="card" id="resLista"><div class="vacio">Cargando…</div></div>
   </section>
 </main>
+<div id="scan" hidden>
+  <div class="sbar"><b>📷 Controlar · <span id="scCnt">0</span> ✓</b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
+  <div class="vid"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div></div>
+  <div class="res"><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div></div>
+</div>
 <div id="modal"><div></div></div>
 
 <script>
@@ -309,6 +331,7 @@ function pintarRec() {
         '<div class="kpis"><div class="kpi"><b>' + ks.filter(k => k !== 'Sin proveedor' && k !== 'Devoluciones').length + '</b><span>proveedores</span></div>' +
           '<div class="kpi"><b>' + (viejo && viejo.t ? (diasAtras(viejo.t) ? diaTxt(viejo.t).replace(/^\S+ (?=\d)/, '') : hhmm(viejo.t)) : '—') + '</b><span>el más viejo</span></div>' +
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
+        '<button class="big ok" id="btnScan" style="margin-top:10px">📷 Controlar con cámara</button>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   } else
   $('#recCab').innerHTML =
@@ -318,6 +341,7 @@ function pintarRec() {
       '<div class="kpi"><b>' + (ultimo ? hhmm(ultimo.t) : '—') + '</b><span>último' + (ultimo && recDia === 0 ? ' · ' + hace(ultimo.t, AHORA).replace('hace ', '') : '') + '</span></div></div>' +
     '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   if ($('#actYa')) $('#actYa').onclick = async () => { await pedirActualizar(true); cargarRec(); };
+  if ($('#btnScan')) $('#btnScan').onclick = abrirScan;
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
   $('#recBusca').oninput = (e) => { recBusca = e.target.value.replace(/\s/g, ''); pintarTandas(); };
@@ -395,6 +419,106 @@ function frenarDobleToque() {
   const bs = [...document.querySelectorAll('#modal [data-m]')];
   bs.forEach(b => { b.style.pointerEvents = 'none'; b.style.opacity = '.5'; });
   setTimeout(() => bs.forEach(b => { b.style.pointerEvents = ''; b.style.opacity = ''; }), 800);
+}
+
+
+/* ---------- 📷 CONTROLAR CON CÁMARA (QR o código de barras de la etiqueta) ---------- */
+const SC_LIB = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/iife/ponyfill.js';
+let SC = null;   // { stream, det, vivo, ultId, ultT, n, hist }
+function cargarScript(src) { return new Promise((ok, mal) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => mal(new Error('no cargó el lector')); document.head.appendChild(e); }); }
+async function detector() {
+  const fmts = ['qr_code', 'code_128'];
+  try { if ('BarcodeDetector' in window) { const ok = await BarcodeDetector.getSupportedFormats(); if (fmts.every(f => ok.includes(f))) return new BarcodeDetector({ formats: fmts }); } } catch (_) {}
+  if (!window.BarcodeDetectionAPI) await cargarScript(SC_LIB);
+  return new BarcodeDetectionAPI.BarcodeDetector({ formats: fmts });
+}
+// la mejor cámara para leer etiquetas de cerca: en iPhone Pro la "triple"/"dual gran angular" (cambia sola a macro y enfoca de cerca)
+function mejorCam(ds) {
+  const pri = [/triple/i, /dual.*(wide|gran)|(wide|gran).*dual/i, /dual/i, /^(?!.*(ultra|tele)).*(back|trasera|rear|environment)/i, /(back|trasera|rear|environment)/i];
+  for (const r of pri) { const d = ds.find(d => r.test(d.label)); if (d) return d.deviceId; }
+  return ds.length ? ds[ds.length - 1].deviceId : '';
+}
+async function abrirScan() {
+  audio();                                       // destraba el sonido en iPhone (viene de un toque)
+  if (tab !== 'cen') verTab('cen');
+  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] };
+  $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = '';
+  scMostrar('', 'Abriendo la cámara…');
+  try {
+    SC.det = detector();
+    let st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const guardada = ls.get('cen-cam', '');
+    const quiero = (guardada && ds.some(d => d.deviceId === guardada)) ? guardada : mejorCam(ds);
+    const actual = st.getVideoTracks()[0].getSettings().deviceId;
+    if (quiero && quiero !== actual) { st.getTracks().forEach(t => t.stop()); st = await abrirCam(quiero); }
+    else { st.getTracks().forEach(t => t.stop()); st = await abrirCam(actual || quiero); }
+    $('#scCam').innerHTML = ds.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || 'Cámara ' + (i + 1)) + (d.deviceId === mejorCam(ds) ? ' ★' : '') + '</option>').join('');
+    $('#scCam').value = st.getVideoTracks()[0].getSettings().deviceId || quiero;
+    SC.det = await SC.det;
+    scMostrar('', 'Apuntá al QR o al código de barras de la etiqueta.');
+    scLoop();
+  } catch (e) { scMostrar('mal', '⚠ ' + esc(e.message || e) + '<div style="font-size:13px;opacity:.8;margin-top:4px">Revisá el permiso de cámara para esta app.</div>'); }
+}
+async function abrirCam(id) {
+  if (!SC || !SC.vivo) return null;
+  const st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  const tr = st.getVideoTracks()[0];
+  try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
+  if (SC.stream) SC.stream.getTracks().forEach(t => t.stop());
+  SC.stream = st; const v = $('#scVid'); v.srcObject = st; try { await v.play(); } catch (_) {}
+  return st;
+}
+$('#scCam').onchange = async (e) => { ls.set('cen-cam', e.target.value); try { await abrirCam(e.target.value); } catch (er) { scMostrar('mal', '⚠ ' + esc(er.message)); } };
+function cerrarScan() {
+  if (SC) { SC.vivo = false; if (SC.stream) SC.stream.getTracks().forEach(t => t.stop()); }
+  SC = null; $('#scVid').srcObject = null; $('#scan').hidden = true; pintarRec();
+}
+$('#scX').onclick = cerrarScan;
+// al volver a la app el iPhone corta la cámara: reabrirla
+document.addEventListener('visibilitychange', () => { if (!document.hidden && SC && SC.vivo) { const tr = SC.stream && SC.stream.getVideoTracks()[0]; if (!tr || tr.readyState === 'ended') abrirCam($('#scCam').value).catch(() => {}); } });
+async function scLoop() {
+  while (SC && SC.vivo) {
+    const v = $('#scVid');
+    if (v.readyState >= 2 && SC.det && !SC.ocupado) {
+      try { const r = await SC.det.detect(v); if (r && r.length) await scCodigo(r[0].rawValue || ''); } catch (_) {}
+    }
+    await new Promise(r => setTimeout(r, 120));
+  }
+}
+function scId(raw) {
+  raw = String(raw || '').trim();
+  try { const j = JSON.parse(raw); if (j && j.id) return String(j.id); } catch (_) {}
+  const m = raw.match(/\d{11}/); return m ? m[0] : '';
+}
+function scMostrar(cl, html) {
+  $('#scUlt').className = 'ult ' + cl; $('#scUlt').innerHTML = html;
+  const mk = $('#scMarco'); mk.className = 'marco ' + cl;
+  clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
+}
+function scHist(id, cl) {
+  SC.hist.unshift({ id, cl }); SC.hist = SC.hist.slice(0, 12);
+  $('#scHist').innerHTML = SC.hist.map(h => '<span class="' + h.cl + '">' + esc(h.id.slice(-4)) + '</span>').join('');
+}
+function bip() { const c = audio(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .01; o.frequency.value = 660; g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .2); try { navigator.vibrate && navigator.vibrate(80); } catch (_) {} }
+async function scCodigo(raw) {
+  const id = scId(raw), ahora = Date.now();
+  if (!id) return;
+  if (id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
+  SC.ultId = id; SC.ultT = ahora;
+  const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
+  const ce = CTL[id];
+  if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '')); scHist(id, 'mal'); sonar(false); return; }
+  if (ce && ce.e === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado · ' + esc(prov)); scHist(id, 'ya'); bip(); return; }
+  SC.ocupado = true;
+  try {
+    const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] });
+    CTL[id] = { e: 'ok', t, p: x.prov || '' }; SC.n++; $('#scCnt').textContent = SC.n;
+    const quedan = REC.filter(r => provDe(r) === prov && !(CTL[r.id] && CTL[r.id].e === 'ok')).length;
+    scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ Controlado · <b>' + esc(prov) + '</b>' + (quedan ? ' · faltan ' + quedan : ' · ¡completo!'));
+    scHist(id, 'ok'); sonar(true);
+  } catch (e) { SC.ultId = ''; scMostrar('mal', '⚠ No se pudo guardar: ' + esc(e.message)); sonar(false); }
+  finally { if (SC) SC.ocupado = false; }
 }
 
 /* ---------- CARGAR PDF ---------- */
@@ -603,7 +727,7 @@ async function cargarRes() {
     // ¿terminó alguno que todavía no reporté? → reporte en pantalla (una sola vez)
     const fin = TRAB.find(t => !activo(t) && !REPORT.includes(t.id) && (t.hechos || REPORT.includes(-t.id)) && AHORA - (t.terminado || t.actualizado) < 2 * 86400000);
     TRAB.filter(t => !activo(t) && !t.hechos && !REPORT.includes(t.id) && !REPORT.includes(-t.id)).forEach(t => REPORT.push(t.id)); guardarRep();
-    if (fin && !modalAbierto && !PDF) { REPORT.push(fin.id); guardarRep(); abrirReporte(fin.id, true); }
+    if (fin && !modalAbierto && !PDF && !SC) { REPORT.push(fin.id); guardarRep(); abrirReporte(fin.id, true); }
   } catch (e) { $('#resLista').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
 }
 function chipsDe(t) {
@@ -846,7 +970,7 @@ setTimeout(revisarCompartidos, 800);
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || mia === null) return;
     const t = await bajar(); if (!t) return;
-    if (firma(t) !== mia && (!PDF && !modalAbierto && !document.querySelector('.aj'))) location.reload();
+    if (firma(t) !== mia && (!PDF && !SC && !modalAbierto && !document.querySelector('.aj'))) location.reload();
   });
 })();
 </script>
