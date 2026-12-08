@@ -509,7 +509,7 @@ function scTotal() {
   if (!VJ) { $('#scTot').innerHTML = '<div style="font-size:14px;font-weight:600;opacity:.75">Escaneá el primero: de ahí sale el proveedor</div>'; return; }
   const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length;
   $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(VJ.prov) + '</div>✓ ' + n + ' de ' + tot + ' <small>· quedan ' + (tot - n) + '</small>' +
-    (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro</small>' : '');
+    (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro proveedor</small>' : '');
 }
 function scFlash(cl) { const f = $('#scFlash'); f.className = 'flash'; void f.offsetWidth; f.className = 'flash ' + cl; }
 // vibración: Android con vibrate(); iPhone (iOS 18+) no tiene vibrate, pero tocar un interruptor "switch" da un golpecito háptico
@@ -552,10 +552,15 @@ async function scCodigo(raw) {
   }
   if (x && provDe(x) === VJ.prov && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scTotal(); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
   if (x && antes && provDe(x) === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
-  // no es de este control: de otro proveedor o no cargado → va al reporte como "trajo además"
-  VJ.otros.push({ id, prov: x ? prov : '', t: ahora }); guardarVj(); scTotal();
-  scMostrar(x ? 'ya' : 'mal', '<span class="n">' + numLindo(id) + '</span><br>✋ ' + (x ? 'Es de <b>' + esc(prov) + '</b>' : 'No figura en la lista del centro') + nom + '<br><small>Va al reporte como "trajo además"</small>');
-  scHist(id, x ? 'ya' : 'mal'); scFlash(x ? 'ya' : 'mal'); vibrar(3); sonar(false);
+  // no está en la lista del centro (ya despachado, PDF viejo) o sin proveedor anotado: se avisa y NO va al reporte
+  if (!x || prov === 'Sin proveedor' || prov === 'Devoluciones') {
+    scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + (x ? 'No tiene proveedor anotado' : 'No figura en la lista del centro (¿ya despachado?)') + nom + '<br><small>No cuenta para este control</small>');
+    scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return;
+  }
+  // es de OTRO proveedor (está en el centro): va al reporte como "trajo además"
+  VJ.otros.push({ id, prov, t: ahora }); guardarVj(); scTotal();
+  scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>✋ Es de <b>' + esc(prov) + '</b>' + nom + '<br><small>Va al reporte como "trajo además"</small>');
+  scHist(id, 'ya'); scFlash('ya'); vibrar(3); sonar(false);
 }
 
 /* ---- viaje en curso (queda guardado aunque cierres la app) ---- */
@@ -593,18 +598,20 @@ $('#scFin').onclick = async () => {
 };
 
 /* ---- reporte del control: para mandárselo al proveedor (imagen + texto) ---- */
+const mlVenta = (id) => 'https://vendedores.mercadolibre.com.ar/ventas/omni/listado?filters=&sort=DATE_CLOSED_DESC&subFilters=&search=' + id;
 const fechaLarga = (t) => new Date(t).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
 function repTexto(r) {
   return '📦 Control ' + r.prov + ' — ' + new Date(r.fin).toLocaleDateString('es-AR') + ' ' + hhmm(r.fin) + '\n' +
     'Cargados: ' + r.total + ' · Llegaron: ' + r.llegaron + ' · FALTAN: ' + r.faltan.length + '\n' +
-    (r.faltan.length ? '\nNo llegaron:\n' + r.faltan.map((x, i) => (i + 1) + '. ' + x.id + (x.nom ? ' — ' + x.nom : '')).join('\n') + '\n' : '\n✅ Llegaron todos\n') +
+    (r.faltan.length ? '\nNo llegaron:\n' + r.faltan.map((x, i) => (i + 1) + '. ' + x.id + (x.nom ? ' — ' + x.nom : '') + '\n   ' + mlVenta(x.id)).join('\n') + '\n' : '\n✅ Llegaron todos\n') +
     (r.agregados.length ? '\nTrajo además (' + r.agregados.length + '):\n' + r.agregados.map(o => '• ' + o.id + (o.nom ? ' — ' + o.nom : '') + (o.prov && o.prov !== r.prov ? ' (' + o.prov + ')' : '')).join('\n') + '\n' : '');
 }
 function repImagen(r) {
   const W = 760, pad = 34, fila = 40;
   const H = 250 + (r.faltan.length ? 50 + r.faltan.length * fila : 70) + (r.agregados.length ? 50 + r.agregados.length * 32 : 0) + 50;
-  const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2;
-  const g = cv.getContext('2d'); g.scale(2, 2);
+  const k = Math.min(2, 4000 / H);                // el iPhone corta los canvas muy altos: achicar si hace falta
+  const cv = document.createElement('canvas'); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  const g = cv.getContext('2d'); g.scale(k, k);
   const corto = (txt, max) => { txt = String(txt || ''); while (txt && g.measureText(txt).width > max) txt = txt.slice(0, -2); return txt; };
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, '#0d47a1'); grad.addColorStop(1, '#1976d2');
@@ -644,8 +651,8 @@ function verReporte(r) {
   modal('<div style="font-size:20px;font-weight:800">' + (fal.length ? '❌' : '✅') + ' ' + esc(r.prov) + ' — ' + (fal.length ? 'faltan ' + fal.length : 'llegaron todos') + '</div>' +
     '<div class="mut">' + fechaLarga(r.fin) + ' ' + hhmm(r.fin) + '</div>' +
     '<div class="kpis"><div class="kpi"><b>' + r.total + '</b><span>cargados</span></div><div class="kpi"><b style="color:var(--ok)">' + r.llegaron + '</b><span>llegaron</span></div><div class="kpi"><b style="color:' + (fal.length ? 'var(--mal)' : 'var(--ok)') + '">' + fal.length + '</b><span>faltan</span></div></div>' +
-    (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron</div><div class="lista-m">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. ' + numLindo(x.id) + '</span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
-    (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m">' + r.agregados.map(o => '<div class="fila"><span class="n">' + numLindo(o.id) + '</span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
+    (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:none">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
+    (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:none">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
     '<div id="repMsg" class="mut" style="min-height:18px;margin-top:8px"></div>' +
     '<button class="big ok" id="repShare" style="margin-top:6px">📤 Mandar reporte</button>' +
     '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar texto</button>' +
