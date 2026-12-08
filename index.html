@@ -47,6 +47,9 @@
   .fila .p { margin-left:auto; color:#fff; border-radius:12px; padding:2px 9px; font-size:12px; font-weight:700; white-space:nowrap; max-width:42%; overflow:hidden; text-overflow:ellipsis; }
   .fila .h { color:var(--mut); font-size:12px; white-space:nowrap; text-align:right; min-width:64px; }
   .fila .h.viejo { color:var(--nar); font-weight:700; }
+  .fila .ck { flex:0 0 auto; border-radius:10px; padding:1px 7px; font-size:12px; font-weight:800; white-space:nowrap; }
+  .fila .ck.ok { background:#dcfce7; color:#166534; } .fila .ck.fa { background:#fee2e2; color:#b91c1c; }
+  .fila[data-cid] { cursor:pointer; }
   .rem { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--bd); }
   .rem input { flex:1; }
   .trab { border-top:1px solid var(--bd); padding:10px 0; cursor:pointer; }
@@ -243,6 +246,7 @@ function pintarPcs() {
 }
 
 /* ---------- RECIBIDOS (principal) ---------- */
+let CTL = {};                                  // ✓ controlados (📦 Controlar del Lector QR o desde acá)
 let REC = [], recDia = 0, recFiltro = '', recBusca = '', recAbiertas = new Set(ls.get('cen-abiertas', [])), recVistos = null;
 const inicioDia = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
 let STOCK_ACT = 0, STOCK_PC = '', PEDIDO = 0, ultPedido = 0;
@@ -257,7 +261,9 @@ async function cargarRec() {
     let lista;
     if (tab === 'cen') {                     // lo que todavía está en el centro (lista de la colecta que sube la PC)
       if (!STOCK_ACT || Date.now() - STOCK_ACT > 60000) pedirActualizar(false);   // sin esperar
-      const j = await api('places/stock'); AHORA = j.ahora; PEDIDO = Math.max(PEDIDO, j.pedido || 0);
+      const [j, jc] = await Promise.all([api('places/stock'), api('places/ctl').catch(() => null)]);
+      AHORA = j.ahora; PEDIDO = Math.max(PEDIDO, j.pedido || 0);
+      if (jc && jc.lista) CTL = jc.lista;
       const st = j.stock.find(x => x.tipo === 'collect') || j.stock[0] || null;
       STOCK_ACT = st ? st.actualizado : 0; STOCK_PC = st ? st.pc : '';
       lista = (st ? st.lista : []).filter(x => x.id).map(x => ({ id: x.id, t: x.t || 0, prov: x.prov, tipo: x.tipo })).sort((a, b) => b.t - a.t);
@@ -318,7 +324,8 @@ function pintarRec() {
   $('#recProvs').hidden = !REC.length;
   $('#recProvs').innerHTML = '<div class="pchips">' +
     '<span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + REC.length + '</b></span>' +
-    ks.map(k => '<span data-p="' + esc(k) + '" class="' + (recFiltro && recFiltro !== k ? 'off' : '') + '" style="background:' + colorRec(k) + '">' + esc(k) + ' <b>' + cuenta.get(k) + '</b></span>').join('') + '</div>';
+    ks.map(k => { const nok = tab === 'cen' ? REC.filter(x => provDe(x) === k && CTL[x.id] && CTL[x.id].e === 'ok').length : 0;
+      return '<span data-p="' + esc(k) + '" class="' + (recFiltro && recFiltro !== k ? 'off' : '') + '" style="background:' + colorRec(k) + '">' + esc(k) + ' <b>' + cuenta.get(k) + '</b>' + (nok ? ' · ✓' + nok : '') + '</span>'; }).join('') + '</div>';
   $('#recProvs').onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarRec(); };
   pintarTandas();
 }
@@ -336,18 +343,51 @@ function pintarTandas() {
       (dd ? diaTxt(g.desde) + ' ' : '') + (g.desde ? hhmm(g.desde) + (g.desde !== g.hasta ? '–' + hhmm(g.hasta) : '') : 'Sin hora') + '</span>' +
       '<span class="mini">' + mini + '</span><span class="cnt">' + g.items.length + '</span></div>' +
       (abierta ? '<div class="cuerpo">' + g.items.map(x => { const k = provDe(x);
-        return '<div class="fila' + (x.nuevo ? ' nuevo' : '') + '"><span class="n">' + numLindo(x.id) + '</span>' +
+        const ce = tab === 'cen' && /^\d+$/.test(x.id) ? CTL[x.id] : null;
+        return '<div class="fila' + (x.nuevo ? ' nuevo' : '') + '"' + (tab === 'cen' && /^\d+$/.test(x.id) ? ' data-cid="' + esc(x.id) + '"' : '') + '><span class="n">' + numLindo(x.id) + '</span>' +
+          (ce ? '<span class="ck ' + (ce.e === 'ok' ? 'ok">✓' : 'fa">✕') + '</span>' : '') +
           '<span class="p" style="background:' + colorRec(k) + '">' + esc(k) + '</span><span class="h"><b style="color:var(--tx)">' + (x.t ? hhmm(x.t) : '') + '</b></span></div>'; }).join('') + '</div>' : '') +
       '</div>';
   }).join('');
 }
 $('#recTandas').onclick = (e) => {
+  const f = e.target.closest('[data-cid]'); if (f) { tocarCtl(f.dataset.cid); return; }
   const c = e.target.closest('[data-tanda]'); if (!c) return;
   const k = c.dataset.tanda;
   if (!recAbiertas.size) { const primera = document.querySelector('[data-tanda]'); if (primera) recAbiertas.add(primera.dataset.tanda); }
   recAbiertas.has(k) ? recAbiertas.delete(k) : recAbiertas.add(k);
   ls.set('cen-abiertas', [...recAbiertas].slice(-30)); pintarTandas();
 };
+
+/* ---------- ✓ CONTROLAR / ↩ DESCONTROLAR (igual que 📦 Controlar del Lector QR) ---------- */
+function tocarCtl(id) {
+  const x = REC.find(r => r.id === id); if (!x) return;
+  const ce = CTL[id], prov = provDe(x);
+  const cuando = (t) => diaTxt(t) + ' ' + hhmm(t);
+  if (ce && ce.e === 'ok') {
+    modal('<div style="font-size:20px;font-weight:800">↩ ¿Descontrolar?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
+      '<div class="mut">' + esc(prov) + ' · controlado ' + cuando(ce.t) + '</div>' +
+      '<div class="aviso rojo" style="margin:12px 0 16px">Vuelve a <b>Sin controlar</b> (el proveedor deja de verlo como "Llegó ✓"). Es para cuando se marcó por error.</div>' +
+      '<button class="big" data-m="si" style="background:#c62828;color:#fff">↩ Descontrolar</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (q) => {
+      if (q !== 'si') return;
+      if (!confirm('2 de 3 — ¿Seguro? El paquete ' + id + ' NO está controlado.')) return;
+      const fin = prompt('3 de 3 — Para confirmar, escribí los ÚLTIMOS 4 NÚMEROS del envío:');
+      if (fin === null) return;
+      if (String(fin).replace(/\D/g, '') !== id.slice(-4)) { alert('No coinciden los últimos 4 números. No se sacó nada.'); return; }
+      try { await api('places/ctl', { quitar: [id] }); delete CTL[id]; pintarRec(); sonar(true); }
+      catch (e) { alert('No se pudo: ' + e.message); }
+    });
+    return;
+  }
+  modal('<div style="font-size:20px;font-weight:800">✓ ¿Marcar como controlado?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
+    '<div class="mut">' + esc(prov) + (ce && ce.e === 'falta' ? ' · en el control del ' + cuando(ce.t) + ' faltó' : '') + '</div>' +
+    '<div class="aviso verde" style="margin:12px 0 16px">Queda <b>✓ Llegó</b> (lo ve el proveedor). Hacelo solo si el paquete está acá.</div>' +
+    '<button class="big ok" data-m="si">✓ Sí, está acá</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (q) => {
+    if (q !== 'si') return;
+    try { const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] }); CTL[id] = { e: 'ok', t, p: x.prov || '' }; pintarRec(); sonar(true); }
+    catch (e) { alert('No se pudo: ' + e.message); }
+  });
+}
 
 /* ---------- CARGAR PDF ---------- */
 // misma lectura que el Lector QR de la PC: 1 etiqueta por página, "Remitente #…" y el nº de envío
