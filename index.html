@@ -147,6 +147,11 @@
   #scan .ult .n { font:800 22px ui-monospace,monospace; }
   #scan .hist { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; font:600 12px ui-monospace,monospace; }
   #scan .hist span { border-radius:8px; padding:2px 7px; background:#1f2937; }
+  #scan .flash { position:absolute; inset:0; pointer-events:none; opacity:0; z-index:2; }
+  #scan .flash.ok { background:#22c55e; animation:fl .6s ease-out; } #scan .flash.ya { background:#facc15; animation:fl .6s ease-out; } #scan .flash.mal { background:#ef4444; animation:fl .9s ease-out; }
+  @keyframes fl { 0% { opacity:.75; } 100% { opacity:0; } }
+  #scan .tot { font:800 26px system-ui,sans-serif; text-align:center; margin-bottom:8px; }
+  #scan .tot small { font-size:15px; font-weight:600; opacity:.8; }
   #scan .hist span.ok { background:#166534; } #scan .hist span.ya { background:#854d0e; } #scan .hist span.mal { background:#991b1b; }
 </style>
 </head>
@@ -180,9 +185,9 @@
   </section>
 </main>
 <div id="scan" hidden>
-  <div class="sbar"><b>📷 Controlar · <span id="scCnt">0</span> ✓</b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
-  <div class="vid"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div></div>
-  <div class="res"><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div></div>
+  <div class="sbar"><b>📷 Controlar · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
+  <div class="vid"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="flash" id="scFlash"></div></div>
+  <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div></div>
 </div>
 <div id="modal"><div></div></div>
 
@@ -439,10 +444,10 @@ function mejorCam(ds) {
   return ds.length ? ds[ds.length - 1].deviceId : '';
 }
 async function abrirScan() {
-  audio();                                       // destraba el sonido en iPhone (viene de un toque)
+  sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
   SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] };
-  $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = '';
+  $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   scMostrar('', 'Abriendo la cámara…');
   try {
     SC.det = detector();
@@ -472,7 +477,7 @@ async function abrirCam(id) {
 $('#scCam').onchange = async (e) => { ls.set('cen-cam', e.target.value); try { await abrirCam(e.target.value); } catch (er) { scMostrar('mal', '⚠ ' + esc(er.message)); } };
 function cerrarScan() {
   if (SC) { SC.vivo = false; if (SC.stream) SC.stream.getTracks().forEach(t => t.stop()); }
-  SC = null; $('#scVid').srcObject = null; $('#scan').hidden = true; pintarRec();
+  SC = null; sonidoSiempre(false); $('#scVid').srcObject = null; $('#scan').hidden = true; pintarRec();
 }
 $('#scX').onclick = cerrarScan;
 // al volver a la app el iPhone corta la cámara: reabrirla
@@ -496,11 +501,28 @@ function scMostrar(cl, html) {
   const mk = $('#scMarco'); mk.className = 'marco ' + cl;
   clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
 }
+function scTotal() {
+  // apenas se escanea uno ya se sabe el proveedor: cuenta solo los de ese proveedor
+  const prov = SC && SC.prov;
+  const L = REC.filter(r => /^\d+$/.test(r.id) && (!prov || provDe(r) === prov)), ok = L.filter(r => CTL[r.id] && CTL[r.id].e === 'ok').length;
+  $('#scTot').innerHTML = (prov ? '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(prov) + '</div>' : '<div style="font-size:14px;font-weight:600;opacity:.7">Todo el centro</div>') +
+    '✓ ' + ok + ' de ' + L.length + ' <small>· quedan ' + (L.length - ok) + '</small>';
+}
+function scFlash(cl) { const f = $('#scFlash'); f.className = 'flash'; void f.offsetWidth; f.className = 'flash ' + cl; }
+// vibración: Android con vibrate(); iPhone (iOS 18+) no tiene vibrate, pero tocar un interruptor "switch" da un golpecito háptico
+let hapEl = null;
+function vibrar(veces) {
+  try { if (navigator.vibrate && navigator.vibrate(veces > 1 ? [120, 80, 120] : 160)) return; } catch (_) {}
+  if (!hapEl) { hapEl = document.createElement('label'); hapEl.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0'; hapEl.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(hapEl); }
+  for (let i = 0; i < veces; i++) setTimeout(() => hapEl.click(), i * 90);
+}
+// con el iPhone en silencio igual tiene que sonar
+function sonidoSiempre(si) { try { if (navigator.audioSession) navigator.audioSession.type = si ? 'playback' : 'auto'; } catch (_) {} }
 function scHist(id, cl) {
   SC.hist.unshift({ id, cl }); SC.hist = SC.hist.slice(0, 12);
   $('#scHist').innerHTML = SC.hist.map(h => '<span class="' + h.cl + '">' + esc(h.id.slice(-4)) + '</span>').join('');
 }
-function bip() { const c = audio(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .01; o.frequency.value = 660; g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .2); try { navigator.vibrate && navigator.vibrate(80); } catch (_) {} }
+function bip() { const c = audio(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .01; o.frequency.value = 660; g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.0001, t + .18); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .2); }
 async function scCodigo(raw) {
   const id = scId(raw), ahora = Date.now();
   if (!id) return;
@@ -508,16 +530,16 @@ async function scCodigo(raw) {
   SC.ultId = id; SC.ultT = ahora;
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
   const ce = CTL[id];
-  if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '')); scHist(id, 'mal'); sonar(false); return; }
-  if (ce && ce.e === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado · ' + esc(prov)); scHist(id, 'ya'); bip(); return; }
+  if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '')); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
+  if (ce && ce.e === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado · ' + esc(prov)); SC.prov = prov; scTotal(); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   SC.ocupado = true;
   try {
     const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] });
     CTL[id] = { e: 'ok', t, p: x.prov || '' }; SC.n++; $('#scCnt').textContent = SC.n;
     const quedan = REC.filter(r => provDe(r) === prov && !(CTL[r.id] && CTL[r.id].e === 'ok')).length;
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ Controlado · <b>' + esc(prov) + '</b>' + (quedan ? ' · faltan ' + quedan : ' · ¡completo!'));
-    scHist(id, 'ok'); sonar(true);
-  } catch (e) { SC.ultId = ''; scMostrar('mal', '⚠ No se pudo guardar: ' + esc(e.message)); sonar(false); }
+    SC.prov = prov; scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true);
+  } catch (e) { SC.ultId = ''; scMostrar('mal', '⚠ No se pudo guardar: ' + esc(e.message)); scFlash('mal'); vibrar(3); sonar(false); }
   finally { if (SC) SC.ocupado = false; }
 }
 
