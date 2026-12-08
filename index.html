@@ -550,7 +550,7 @@ async function scCodigo(raw) {
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + nom + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
     scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
   }
-  if (x && provDe(x) === VJ.prov && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
+  if (x && provDe(x) === VJ.prov && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scTotal(); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
   if (x && antes && provDe(x) === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   // no es de este control: de otro proveedor o no cargado → va al reporte como "trajo además"
   VJ.otros.push({ id, prov: x ? prov : '', t: ahora }); guardarVj(); scTotal();
