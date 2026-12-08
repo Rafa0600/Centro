@@ -528,7 +528,7 @@ const EST = {
   cancelado: ['✕ Cancelado', '#f5f5f5', '#616161'],
 };
 const RES = {
-  ok: ['Recibidos OK', '#e8f5e9', '#2e7d32'], repetido: ['Ya estaban escaneados', '#fff8e1', '#8d6e00'], cancelado: ['CANCELADOS — devolver', '#ffebee', '#c62828'],
+  ok: ['Recibidos OK', '#e8f5e9', '#2e7d32'], prueba: ['🧪 Prueba: se hubieran escaneado', '#f3e5f5', '#7b1fa2'], repetido: ['Ya estaban escaneados', '#fff8e1', '#8d6e00'], cancelado: ['CANCELADOS — devolver', '#ffebee', '#c62828'],
   otro: ['Error', '#ffebee', '#c62828'], sinrespuesta: ['Sin respuesta', '#ffebee', '#c62828'], ajeno: ['No es de ML', '#ffebee', '#c62828'],
 };
 // reportes ya mostrados (para mostrar solo una vez el de cada PDF)
@@ -583,7 +583,7 @@ async function abrirReporte(id, solo) {
   try { t = (await api('places/trabajos?n=60&detalle=' + id)).trabajos.find(x => x.id === id); } catch (e) { alert(e.message); return; }
   if (!t) return;
   const res = t.res || [], remDe = {}; (t.envios || []).forEach(e => { remDe[e.id] = e.rem; });
-  const de = (k) => res.filter(r => r.r === k), malos = res.filter(r => !['ok', 'repetido', 'cancelado'].includes(r.r));
+  const de = (k) => res.filter(r => r.r === k), malos = res.filter(r => !['ok', 'repetido', 'cancelado', 'prueba'].includes(r.r));
   const faltan = (t.envios || []).filter(e => !res.some(r => r.id === e.id));
   const ok = de('ok').length, rep = de('repetido').length, canc = de('cancelado'), err = malos.length;
   const todoBien = !canc.length && !err && !faltan.length;
@@ -647,7 +647,8 @@ $('#instalar').onclick = async () => { if (!pedidoInstalar) return; pedidoInstal
    Cada proveedor entra a rafa0600.github.io/Proveedor con SU usuario y clave y ve solo lo suyo.
    Acá se crean, se les dan permisos y se les apaga el acceso. */
 const PV_URL = 'https://rafa0600.github.io/Proveedor/';
-const PERMS = [['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas para marcar los que trae (solo de los Seller ID de abajo)']];
+const PERMS = [['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas y la PC con Places lo escanea (solo los Seller ID de abajo)'],
+  ['prueba', '🧪 Modo prueba', 'Su PDF va a la PC pero NO se escanea nada: solo muestra qué hubiera hecho']];
 const remNorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const remsDe = (nombre) => (AJ.remitentes || {})[remNorm(nombre)] || [];
 const nombreDeRem = (id) => { for (const [n, l] of Object.entries(AJ.remitentes || {})) if (l.includes(id)) return n; return ''; };
