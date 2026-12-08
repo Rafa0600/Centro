@@ -589,7 +589,8 @@ $('#scFin').onclick = async () => {
     await bajarNombres();
     const r = { prov: VJ.prov, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
       faltan: fal.map(e => ({ id: e.id, t: e.t, nom: NOMBRES[e.id] || '' })),
-      agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: NOMBRES[o.id] || '' })) };
+      agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: NOMBRES[o.id] || '' })),
+      recibidos: VJ.esp.filter(e => VJ.ok[e.id]).map(e => ({ id: e.id, nom: NOMBRES[e.id] || '' })) };
     const h = ls.get('cen-ctl-hist', []); h.unshift(r); ls.set('cen-ctl-hist', h.slice(0, 40));
     VJ = null; ls.set('cen-viaje', null);
     cerrarScan(); verReporte(r);
@@ -655,6 +656,7 @@ function repPdf(r, jsPDF) {
   if (r.faltan.length) lista('No llegaron (' + r.faltan.length + ')', [185, 28, 28], r.faltan);
   else { doc.setTextColor(22, 101, 52); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('Llegaron todos los paquetes', M, y + 2); y += 14; }
   if (r.agregados.length) { if (y > H - 40) nueva(); lista('Trajo además (' + r.agregados.length + ')', [154, 52, 18], r.agregados, (o) => o.prov && o.prov !== r.prov ? '  (' + limpio(o.prov) + ')' : ''); }
+  if ((r.recibidos || []).length) { if (y > H - 40) nueva(); lista('Recibidos (' + r.recibidos.length + ')', [22, 101, 52], r.recibidos); }
   pie();
   return doc.output('blob');
 }
@@ -711,12 +713,13 @@ function verReporte(r) {
   modal('<div style="font-size:20px;font-weight:800">' + (fal.length ? '❌' : '✅') + ' ' + esc(r.prov) + ' — ' + (fal.length ? 'faltan ' + fal.length : 'llegaron todos') + '</div>' +
     '<div class="mut">' + fechaLarga(r.fin) + ' ' + hhmm(r.fin) + '</div>' +
     '<div class="kpis"><div class="kpi"><b>' + r.total + '</b><span>cargados</span></div><div class="kpi"><b style="color:var(--ok)">' + r.llegaron + '</b><span>llegaron</span></div><div class="kpi"><b style="color:' + (fal.length ? 'var(--mal)' : 'var(--ok)') + '">' + fal.length + '</b><span>faltan</span></div></div>' +
-    (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:none">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
-    (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:none">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
-    '<div id="repMsg" class="mut" style="min-height:18px;margin-top:8px"></div>' +
+    (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:30vh">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
+    (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:16vh">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
+    '<div style="position:sticky;bottom:-20px;background:#fff;margin:0 -20px -20px;padding:8px 20px 20px;box-shadow:0 -6px 12px rgba(255,255,255,.95)">' +
+    '<div id="repMsg" class="mut" style="min-height:18px"></div>' +
     '<button class="big ok" id="repShare" style="margin-top:6px">📤 Mandar reporte (PDF)</button>' +
     '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar resumen</button>' +
-    '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button>', () => {});
+    '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button></div>', () => {});
   const msg = (t, c) => { const m = $('#repMsg'); if (m) { m.textContent = t; m.style.color = c || ''; } };
   const arch = 'Control ' + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.pdf';
   const blobP = pdfDe(r);                         // se arma ya, así el toque en Mandar comparte al instante
