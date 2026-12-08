@@ -449,7 +449,7 @@ function mejorCam(ds) {
 async function abrirScan() {
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
-  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] }; bajarNombres();
+  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] }; SC.nomP = bajarNombres();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (VJ) scMostrar('', 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.');
   scMostrar('', 'Abriendo la cámara…');
@@ -531,13 +531,15 @@ async function scCodigo(raw) {
   if (!id) return;
   if (id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
+  if (SC.nomP) { await SC.nomP; SC.nomP = null; }
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
   const nom = NOMBRES[id] ? ' · ' + esc(NOMBRES[id]) : '';
+  const porPdf = (i) => i in NOMBRES;               // solo se controla lo que vino por PDF (lo del local ya está acá)
   const antes = CTL[id] && CTL[id].e === 'ok';
   if (!VJ) {
     if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '') + '<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
     // primer paquete: de él sale el proveedor. Lo que hay que controlar = lo de ese proveedor que todavía no está ✓
-    VJ = { prov, inicio: ahora, esp: REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && !(CTL[r.id] && CTL[r.id].e === 'ok')).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+    VJ = { prov, inicio: ahora, esp: REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && porPdf(r.id) && !(CTL[r.id] && CTL[r.id].e === 'ok')).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
     guardarVj();
   }
   const esp = VJ.esp.find(e => e.id === id);
@@ -548,6 +550,7 @@ async function scCodigo(raw) {
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + nom + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
     scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
   }
+  if (x && provDe(x) === VJ.prov && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
   if (x && antes && provDe(x) === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   // no es de este control: de otro proveedor o no cargado → va al reporte como "trajo además"
   VJ.otros.push({ id, prov: x ? prov : '', t: ahora }); guardarVj(); scTotal();
@@ -724,7 +727,7 @@ async function leerArchivos(files, compartido) {
     } catch (err) { malos.push(f.name + ' (' + err.message + ')'); }
   }
   // nombre de cada comprador → nube (lo ve el proveedor en su app), aunque ya esté todo escaneado
-  const conNom = envios.filter(x => x.nom).map(x => ({ id: x.id, nom: x.nom }));
+  const conNom = envios.map(x => ({ id: x.id, nom: x.nom || '' }));   // todos: marca que vinieron por PDF
   if (conNom.length) api('places/nombres', { pares: conNom }).catch(() => {});
   const noms = files.map(f => f.name.replace(/\.pdf$/i, '').replace(/ \(\d+\)$/, ''));
   const nombre = files.length > 1 ? noms[0] + ' · ' + files.length + ' PDFs' : noms[0];
