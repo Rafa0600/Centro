@@ -126,6 +126,7 @@
   .pick span { border:1px solid var(--bd); background:#fff; border-radius:16px; padding:5px 10px; font-size:13px; cursor:pointer; user-select:none; }
   .pick span.on { background:var(--ok); color:#fff; border-color:var(--ok); }
   .perm { display:flex; align-items:center; gap:10px; padding:8px 2px; border-top:1px solid var(--bd); font-size:14px; }
+  .rems { padding:4px 2px 10px; } .rems .acts input { padding:7px 10px; border:1px solid var(--bd); border-radius:8px; font-size:14px; }
   .perm div { flex:1; } .perm small { display:block; color:var(--mut); font-size:12px; }
 </style>
 </head>
@@ -647,8 +648,10 @@ $('#instalar').onclick = async () => { if (!pedidoInstalar) return; pedidoInstal
    Acá se crean, se les dan permisos y se les apaga el acceso. */
 const PV_URL = 'https://rafa0600.github.io/Proveedor/';
 const PERMS = [['escanear', '📷 Escanear paquetes', 'Con el celu marca los que trae (quedan "en camino")'],
-  ['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas para marcar los que trae'],
-  ['editar', '✏️ Corregir', 'Puede sacar lo que marcó por error']];
+  ['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas para marcar los que trae (solo de los Seller ID de abajo)']];
+const remNorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const remsDe = (nombre) => (AJ.remitentes || {})[remNorm(nombre)] || [];
+const nombreDeRem = (id) => { for (const [n, l] of Object.entries(AJ.remitentes || {})) if (l.includes(id)) return n; return ''; };
 let AJ = null;
 async function abrirAjustes() {
   if (!clave() && !pedirClave()) return;
@@ -667,7 +670,7 @@ function pintarAjustes(m) {
     (AJ.cuentas.length ? AJ.cuentas.map(a => '<div class="acc' + (a.activo ? '' : ' off') + '" data-u="' + esc(a.usuario) + '">' +
       '<div class="cab"><b>' + esc(a.usuario) + '</b><label class="sw" title="Acceso prendido / apagado"><input type="checkbox" data-a="activo"' + (a.activo ? ' checked' : '') + '><i></i></label></div>' +
       '<div>' + a.provs.map(p => '<span class="chip p">' + esc(p) + '</span>').join('') + '</div>' +
-      '<div><span class="chip">👁 Ver</span>' + PERMS.filter(([k]) => a.permisos[k]).map(([, t]) => '<span class="chip">' + t + '</span>').join('') + '</div>' +
+      '<div><span class="chip">👁 Ver</span>' + PERMS.filter(([k]) => a.permisos[k]).map(([k, t]) => '<span class="chip">' + t + (k === 'pdf' ? ' (' + (a.remits || []).length + ' Seller ID)' : '') + '</span>').join('') + '</div>' +
       '<div class="mut" style="margin-top:6px">' + (a.activo ? '🟢 Activo' : '🔴 Apagado') + ' · ' + haceAcc(a.ultimo) + '</div>' +
       '<div class="acts"><button class="btn" data-a="compartir">📤 Pasar acceso</button><button class="btn" data-a="editar">✏️ Editar</button>' +
       '<button class="btn" data-a="clave">🔑 Clave nueva</button><button class="btn rojo" data-a="borrar">🗑</button></div></div>').join('')
@@ -701,6 +704,7 @@ function pintarAjustes(m) {
 }
 function formAcceso(m, a) {
   const sel = new Set(a ? a.provs : []), perm = { ...(a ? a.permisos : {}) };
+  const rems = new Set(a ? (a.remits || []) : []);
   const c = m.querySelector('#ajc');
   const nombres = [...new Set([...AJ.nombres, ...sel])];
   c.innerHTML = '<div class="acc form"><b style="font-size:16px">' + (a ? '✏️ ' + esc(a.usuario) : '＋ Acceso nuevo') + '</b>' +
@@ -708,24 +712,51 @@ function formAcceso(m, a) {
     '<label class="t">Qué proveedores ve (los suyos: puede tener varios nombres)</label><input type="search" id="fb" placeholder="🔎 buscar">' +
     '<div class="pick" id="fp"></div>' +
     '<label class="t">Qué puede hacer</label><div class="perm"><div>👁 Ver sus paquetes<small>Siempre: llegaron ✓ / faltan / sin controlar</small></div><span class="mut">siempre</span></div>' +
-    PERMS.map(([k, t, d]) => '<div class="perm"><div>' + t + '<small>' + d + '</small></div><label class="sw"><input type="checkbox" data-p="' + k + '"' + (perm[k] ? ' checked' : '') + '><i></i></label></div>').join('') +
+    PERMS.map(([k, t, d]) => '<div class="perm"><div>' + t + '<small>' + d + '</small></div><label class="sw"><input type="checkbox" data-p="' + k + '"' + (perm[k] ? ' checked' : '') + '><i></i></label></div>' +
+      (k === 'pdf' ? '<div id="frm" class="rems"></div>' : '')).join('') +
     '<div class="acts" style="margin-top:14px"><button class="btn" data-f="volver">← Volver</button><span style="flex:1"></span><button class="btn" style="background:var(--ok);color:#fff;border-color:var(--ok)" data-f="ok">' + (a ? 'Guardar' : 'Crear y ver la clave') + '</button></div></div>';
   const pintarPick = () => {
     const q = (c.querySelector('#fb').value || '').toLowerCase();
     c.querySelector('#fp').innerHTML = nombres.filter(n => sel.has(n) || !q || n.toLowerCase().includes(q))
       .sort((x, y) => (sel.has(y) - sel.has(x)) || x.localeCompare(y, 'es'))
       .map(n => '<span class="' + (sel.has(n) ? 'on' : '') + '" data-n="' + esc(n) + '">' + (sel.has(n) ? '✓ ' : '') + esc(n) + '</span>').join('') || '<span class="mut">No hay con ese nombre</span>';
-    c.querySelectorAll('[data-n]').forEach(s => s.onclick = () => { const n = s.dataset.n; sel.has(n) ? sel.delete(n) : sel.add(n); pintarPick(); });
+    c.querySelectorAll('[data-n]').forEach(s => s.onclick = () => {
+      const n = s.dataset.n;
+      // al elegir un proveedor se proponen sus Seller ID; al sacarlo se van
+      if (sel.has(n)) { sel.delete(n); remsDe(n).forEach(r => rems.delete(r)); } else { sel.add(n); remsDe(n).forEach(r => rems.add(r)); }
+      pintarPick(); pintarRems();
+    });
   };
-  c.querySelector('#fb').oninput = pintarPick; pintarPick();
-  c.querySelectorAll('[data-p]').forEach(i => i.onchange = () => { perm[i.dataset.p] = i.checked; });
+  // Seller ID (remitente de la etiqueta) que puede subir en PDF
+  const pintarRems = () => {
+    const box = c.querySelector('#frm');
+    box.style.display = perm.pdf ? '' : 'none';
+    const suyos = [...new Set([...sel].flatMap(remsDe))];
+    const todos = [...new Set([...suyos, ...rems])];
+    box.innerHTML = '<div class="mut" style="margin-bottom:6px">Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
+      '<div class="pick" style="max-height:none">' + (todos.length ? todos.map(r => {
+        const n = nombreDeRem(r);
+        return '<span class="' + (rems.has(r) ? 'on' : '') + '" data-r="' + esc(r) + '">' + (rems.has(r) ? '✓ ' : '') + '#' + esc(r) + (n ? ' <small style="opacity:.75">' + esc(n) + '</small>' : '') + '</span>';
+      }).join('') : '<span class="mut">Este proveedor no tiene Seller ID anotados todavía: agregalo abajo.</span>') + '</div>' +
+      '<div class="acts" style="margin-top:6px"><button class="btn" data-rr="todos">Todos</button><button class="btn" data-rr="ninguno">Ninguno</button>' +
+      '<input type="text" id="fr" inputmode="numeric" placeholder="otro Seller ID" style="flex:1;min-width:110px"><button class="btn" data-rr="mas">＋ Agregar</button></div>';
+    box.querySelectorAll('[data-r]').forEach(s => s.onclick = () => { const r = s.dataset.r; rems.has(r) ? rems.delete(r) : rems.add(r); pintarRems(); });
+    box.querySelector('[data-rr=todos]').onclick = () => { todos.forEach(r => rems.add(r)); pintarRems(); };
+    box.querySelector('[data-rr=ninguno]').onclick = () => { rems.clear(); pintarRems(); };
+    const mas = () => { const r = (box.querySelector('#fr').value || '').replace(/\D/g, ''); if (!/^\d{5,15}$/.test(r)) return alert('Poné el número de Seller ID (el "Remitente #…" de la etiqueta).'); rems.add(r); pintarRems(); };
+    box.querySelector('[data-rr=mas]').onclick = mas;
+    box.querySelector('#fr').onkeydown = (e) => { if (e.key === 'Enter') mas(); };
+  };
+  c.querySelector('#fb').oninput = pintarPick; pintarPick(); pintarRems();
+  c.querySelectorAll('[data-p]').forEach(i => i.onchange = () => { perm[i.dataset.p] = i.checked; pintarRems(); });
   c.querySelector('[data-f=volver]').onclick = () => pintarAjustes(m);
   c.querySelector('[data-f=ok]').onclick = async () => {
     const usuario = a ? a.usuario : (c.querySelector('#fu').value || '').trim().toLowerCase();
     if (!usuario) return alert('Poné un usuario.');
     if (!sel.size) return alert('Elegí al menos un proveedor.');
+    if (perm.pdf && !rems.size && !confirm('Tiene "Subir PDF" pero ningún Seller ID habilitado: no va a poder subir nada. ¿Guardar igual?')) return;
     try {
-      const r = await api('places/cuentas', { accion: a ? 'guardar' : 'crear', usuario, provs: [...sel], permisos: perm });
+      const r = await api('places/cuentas', { accion: a ? 'guardar' : 'crear', usuario, provs: [...sel], permisos: perm, remits: [...rems] });
       AJ = await api('places/cuentas'); pintarAjustes(m);
       if (!a) { const nuevo = AJ.cuentas.find(x => x.usuario === usuario); if (nuevo && confirm('Acceso creado.\n\nUsuario: ' + usuario + '\nClave: ' + r.clave + '\n\n¿Pasárselo ahora?')) pasarAcceso(nuevo); }
     } catch (e) { alert(e.message); }
