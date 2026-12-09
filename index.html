@@ -506,7 +506,7 @@ function pintarFlex() {
     (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control ' + (vjFlex ? 'Flex' : 'Colecta') + ' · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
         : '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫 Controlar Flex con lector' : '📷 Controlar Flex con cámara') + '</button>') +
     (() => { const n = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro)).length;
-      return n ? '<button class="big" id="fxSal" style="margin-top:8px;background:#1e293b;color:#fff">🚚 Salió todo ' + (recFiltro ? 'de ' + esc(recFiltro) : '') + ' (' + n + ') · dejar en 0</button>' : ''; })() +
+      return n ? '<button class="big" id="fxSal" style="margin-top:8px;background:#1e293b;color:#fff">🚚 Salió todo ' + (recFiltro ? 'de ' + esc(recFiltro) + ' ' : '') + '(' + n + ') · dejar en 0</button>' : ''; })() +
     '<div class="fxb"><button id="fxPdf"><span>📄</span>Subir PDF</button><button id="fxSuel"><span>🔫</span>Escanear sueltos</button>' +
       '<button id="fxCtas"><span>💰</span>Cuentas</button><button id="fxGan"><span>📈</span>Ganancias</button><button id="fxCad"><span>🏍</span>Cadete</button>' +
       '<button id="fxTar"><span>💲</span>Tarifas</button></div>' +
@@ -521,7 +521,7 @@ function pintarFlex() {
   $('#recProvs').hidden = !provs.length;
   $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + pend.length + '</b></span>' +
     provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' · ' +
-      [x.n ? '<b>' + x.n + '</b> sin llegar' : '', x.ok ? '<b>' + x.ok + '</b> ✓' : ''].filter(Boolean).join(' · ') + '</span>').join('') + '</div>' +
+      [x.n ? '<b>' + x.n + '</b> sin llegar' : '', x.ok ? '<b>' + x.ok + '</b> ✓' : ''].filter(Boolean).join(' · ') + (x.n || x.ok ? '' : '0 en el centro') + '</span>').join('') + '</div>' +
     (() => { const base = FLEX.filter(x => !recFiltro || x.prov === recFiltro), nP = base.filter(x => x.estado !== 'ok').length, nO = base.filter(enCentroFx).length, nS = base.filter(x => x.sal).length;
       return '<div class="estf">' + [['', 'Todos ' + (nP + nO)], ['pend', '⏳ Sin llegar ' + nP], ['ok', '✓ En el centro ' + nO], ['sal', '🚚 Salieron ' + nS]].map(([k, t]) => '<button data-est="' + k + '"' + (recEst === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>'; })();
   $('#recProvs').onclick = (e) => {
