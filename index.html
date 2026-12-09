@@ -141,6 +141,10 @@
   #scan video { width:100%; height:100%; object-fit:cover; }
   #scan .marco { position:absolute; left:10%; right:10%; top:28%; bottom:28%; border:3px solid rgba(255,255,255,.85); border-radius:18px; box-shadow:0 0 0 2000px rgba(0,0,0,.25); transition:border-color .2s; }
   #scan .marco.ok { border-color:#22c55e; } #scan .marco.ya { border-color:#facc15; } #scan .marco.mal { border-color:#ef4444; }
+  #scan .lec { display:none; position:absolute; inset:0; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; }
+  #scan .vid.lector video { display:none; } #scan .vid.lector .lec { display:flex; }
+  #scan .vid.lector .marco { left:8%; right:8%; top:12%; bottom:12%; box-shadow:none; }
+  #scan .lec input { width:min(420px,90%); font:700 20px ui-monospace,monospace; text-align:center; padding:12px; border-radius:12px; border:2px solid #444; background:#1f2937; color:#fff; position:relative; z-index:1; }
   #scan .res { background:#111; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
   #scan .ult { border-radius:14px; padding:12px 14px; font-size:16px; line-height:1.3; background:#1f2937; min-height:64px; }
   #scan .ult.ok { background:#14532d; } #scan .ult.ya { background:#713f12; } #scan .ult.mal { background:#7f1d1d; }
@@ -185,8 +189,8 @@
   </section>
 </main>
 <div id="scan" hidden>
-  <div class="sbar"><b>📷 Controlar · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
-  <div class="vid"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="flash" id="scFlash"></div></div>
+  <div class="sbar"><b><span id="scIco">📷</span> Controlar · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
+  <div class="vid" id="scVidBox"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="lec" id="scLec"><div style="font-size:64px">🔫</div><div style="font-size:18px;font-weight:700;margin:6px 0 14px">Escaneá con el lector</div><input id="scIn" autocomplete="off" spellcheck="false" placeholder="o escribí el número y Enter"></div><div class="flash" id="scFlash"></div></div>
   <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="big ok" id="scFin" style="padding:14px">✅ Terminar control</button><button class="big sec" id="scCan" style="flex:0 0 auto;width:auto;padding:14px 16px">Cancelar</button></div></div>
 </div>
 <div id="modal"><div></div></div>
@@ -336,8 +340,8 @@ function pintarRec() {
         '<div class="kpis"><div class="kpi"><b>' + ks.filter(k => k !== 'Sin proveedor' && k !== 'Devoluciones').length + '</b><span>proveedores</span></div>' +
           '<div class="kpi"><b>' + (viejo && viejo.t ? (diasAtras(viejo.t) ? diaTxt(viejo.t).replace(/^\S+ (?=\d)/, '') : hhmm(viejo.t)) : '—') + '</b><span>el más viejo</span></div>' +
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
-        (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">📷 Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
-            : '<button class="big ok" id="btnScan" style="margin-top:10px">📷 Controlar con cámara</button>') +
+        (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
+            : '<button class="big ok" id="btnScan" style="margin-top:10px">' + (scModo() === 'lector' ? '🔫 Controlar con lector' : '📷 Controlar con cámara') + '</button>') +
         '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   } else
@@ -446,12 +450,36 @@ function mejorCam(ds) {
   for (const r of pri) { const d = ds.find(d => r.test(d.label)); if (d) return d.deviceId; }
   return ds.length ? ds[ds.length - 1].deviceId : '';
 }
+// PC (sin pantalla táctil) → lector de códigos (la pistola escribe como teclado); celular → cámara. Se cambia arriba y queda guardado.
+function scModo() { return ls.get('cen-modo', '') || (matchMedia('(pointer:coarse)').matches ? 'camara' : 'lector'); }
+function scOpciones(ds) {
+  $('#scCam').innerHTML = '<option value="__lector">🔫 Lector</option>' + (ds && ds.length
+    ? ds.map((d, i) => '<option value="' + esc(d.deviceId) + '">📷 ' + esc(d.label || 'Cámara ' + (i + 1)) + (d.deviceId === mejorCam(ds) ? ' ★' : '') + '</option>').join('')
+    : '<option value="__cam">📷 Cámara</option>');
+}
 async function abrirScan() {
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
-  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [] }; SC.nomP = bajarNombres();
+  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [], lp: 0 }; SC.nomP = bajarNombres();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
-  if (VJ) scMostrar('', 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.');
+  if (scModo() === 'lector') abrirLector(); else abrirCamara();
+}
+function pararCamara() {
+  SC.lp++;                                         // corta el scLoop que esté corriendo
+  if (SC.stream) { SC.stream.getTracks().forEach(t => t.stop()); SC.stream = null; }
+  $('#scVid').srcObject = null;
+}
+function abrirLector() {
+  if (!SC || !SC.vivo) return;
+  pararCamara(); SC.modo = 'lector';
+  $('#scVidBox').classList.add('lector'); $('#scIco').textContent = '🔫';
+  scOpciones(SC.ds); $('#scCam').value = '__lector';
+  scMostrar('', VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
+  setTimeout(() => $('#scIn').focus(), 50);
+}
+async function abrirCamara() {
+  if (!SC || !SC.vivo) return;
+  SC.modo = 'camara'; $('#scVidBox').classList.remove('lector'); $('#scIco').textContent = '📷'; $('#scIn').blur();
   scMostrar('', 'Abriendo la cámara…');
   try {
     SC.det = detector();
@@ -462,32 +490,59 @@ async function abrirScan() {
     const actual = st.getVideoTracks()[0].getSettings().deviceId;
     if (quiero && quiero !== actual) { st.getTracks().forEach(t => t.stop()); st = await abrirCam(quiero); }
     else { st.getTracks().forEach(t => t.stop()); st = await abrirCam(actual || quiero); }
-    $('#scCam').innerHTML = ds.map((d, i) => '<option value="' + esc(d.deviceId) + '">' + esc(d.label || 'Cámara ' + (i + 1)) + (d.deviceId === mejorCam(ds) ? ' ★' : '') + '</option>').join('');
+    SC.ds = ds; scOpciones(ds);
     $('#scCam').value = st.getVideoTracks()[0].getSettings().deviceId || quiero;
     SC.det = await SC.det;
+    if (SC.modo !== 'camara') return;
     scMostrar('', VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
     scLoop();
-  } catch (e) { scMostrar('mal', '⚠ ' + esc(e.message || e) + '<div style="font-size:13px;opacity:.8;margin-top:4px">Revisá el permiso de cámara para esta app.</div>'); }
+  } catch (e) {
+    if (!SC || SC.modo !== 'camara') return;
+    scOpciones(SC.ds); $('#scCam').value = '__cam';
+    scMostrar('mal', '⚠ ' + esc(e.message || e) + '<div style="font-size:13px;opacity:.8;margin-top:4px">Revisá el permiso de cámara, o elegí <b>🔫 Lector</b> arriba.</div>');
+  }
 }
 async function abrirCam(id) {
   if (!SC || !SC.vivo) return null;
   const st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
   const tr = st.getVideoTracks()[0];
+  if (!SC || !SC.vivo || SC.modo !== 'camara') { st.getTracks().forEach(t => t.stop()); return null; }   // se pasó al lector mientras abría
   try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
   if (SC.stream) SC.stream.getTracks().forEach(t => t.stop());
   SC.stream = st; const v = $('#scVid'); v.srcObject = st; try { await v.play(); } catch (_) {}
   return st;
 }
-$('#scCam').onchange = async (e) => { ls.set('cen-cam', e.target.value); try { await abrirCam(e.target.value); } catch (er) { scMostrar('mal', '⚠ ' + esc(er.message)); } };
+$('#scCam').onchange = async (e) => {
+  const v = e.target.value; e.target.blur();
+  if (v === '__lector') { ls.set('cen-modo', 'lector'); abrirLector(); return; }
+  ls.set('cen-modo', 'camara');
+  if (v === '__cam') { abrirCamara(); return; }
+  ls.set('cen-cam', v);
+  if (SC.modo !== 'camara' || !SC.stream) { abrirCamara(); return; }
+  try { await abrirCam(v); } catch (er) { scMostrar('mal', '⚠ ' + esc(er.message)); }
+};
+// lector: la pistola escribe el código y manda Enter (o Tab)
+$('#scIn').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter' && e.key !== 'Tab') return;
+  e.preventDefault(); const v = e.target.value; e.target.value = '';
+  if (v.trim() && SC && SC.modo === 'lector') await scCodigo(v);
+});
+// si el foco quedó en otro lado (un botón, la pantalla), lo que escriba la pistola va igual al lector
+document.addEventListener('keydown', (e) => {
+  if (!SC || SC.modo !== 'lector' || e.target === $('#scIn') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $('#scan').hidden) return;
+  if (e.key.length === 1) $('#scIn').focus();
+}, true);
 function cerrarScan() {
   if (SC) { SC.vivo = false; if (SC.stream) SC.stream.getTracks().forEach(t => t.stop()); }
   SC = null; sonidoSiempre(false); $('#scVid').srcObject = null; $('#scan').hidden = true; pintarRec();
 }
 $('#scX').onclick = cerrarScan;
 // al volver a la app el iPhone corta la cámara: reabrirla
-document.addEventListener('visibilitychange', () => { if (!document.hidden && SC && SC.vivo) { const tr = SC.stream && SC.stream.getVideoTracks()[0]; if (!tr || tr.readyState === 'ended') abrirCam($('#scCam').value).catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && SC && SC.vivo && SC.modo === 'camara') { const tr = SC.stream && SC.stream.getVideoTracks()[0]; if (!tr || tr.readyState === 'ended') abrirCam($('#scCam').value).catch(() => {}); } });
 async function scLoop() {
-  while (SC && SC.vivo) {
+  const yo = ++SC.lp;
+  while (SC && SC.vivo && SC.lp === yo) {
     const v = $('#scVid');
     if (v.readyState >= 2 && SC.det && !SC.ocupado) {
       try { const r = await SC.det.detect(v); if (r && r.length) await scCodigo(r[0].rawValue || ''); } catch (_) {}
@@ -529,7 +584,7 @@ function bip() { const c = audio(); if (!c) return; const o = c.createOscillator
 async function scCodigo(raw) {
   const id = scId(raw), ahora = Date.now();
   if (!id) return;
-  if (id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
+  if (SC.modo !== 'lector' && id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
   if (SC.nomP) { await SC.nomP; SC.nomP = null; }
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
