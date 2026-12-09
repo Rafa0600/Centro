@@ -492,24 +492,28 @@ async function cargarFlex() {
   } catch (e) { if (tab === 'cen' && RMODO === 'flex') $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
 }
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
+const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
 function pintarFlex() {
   const pend = FLEX.filter(x => x.estado !== 'ok');
-  const provs = [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length, ok: FLEX.filter(x => x.prov === p && x.estado === 'ok').length }))
+  const provs = [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length, ok: FLEX.filter(x => x.prov === p && enCentroFx(x)).length }))
     .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
   const sinZona = FLEX.filter(x => !x.zona).length;
   const vjFlex = VJ && VJ.tipo === 'flex';
   $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + pend.length + '</b><span style="font-size:16px;flex:1">Flex por controlar</span>' +
       '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
-    '<div class="kpis"><div class="kpi"><b>' + provs.length + '</b><span>proveedores</span></div><div class="kpi"><b>' + FLEX.filter(x => x.estado === 'ok').length + '</b><span>✓ controlados</span></div>' +
+    '<div class="kpis"><div class="kpi"><b>' + provs.length + '</b><span>proveedores</span></div><div class="kpi"><b>' + FLEX.filter(enCentroFx).length + '</b><span>✓ en el centro</span></div>' +
       '<div class="kpi"><b style="' + (sinZona ? 'color:var(--nar)' : '') + '">' + sinZona + '</b><span>sin zona</span></div></div>' +
     (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control ' + (vjFlex ? 'Flex' : 'Colecta') + ' · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
         : '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫 Controlar Flex con lector' : '📷 Controlar Flex con cámara') + '</button>') +
+    (() => { const n = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro)).length;
+      return n ? '<button class="big" id="fxSal" style="margin-top:8px;background:#1e293b;color:#fff">🚚 Salió todo ' + (recFiltro ? 'de ' + esc(recFiltro) : '') + ' (' + n + ') · dejar en 0</button>' : ''; })() +
     '<div class="fxb"><button id="fxPdf"><span>📄</span>Subir PDF</button><button id="fxSuel"><span>🔫</span>Escanear sueltos</button>' +
       '<button id="fxCtas"><span>💰</span>Cuentas</button><button id="fxGan"><span>📈</span>Ganancias</button><button id="fxCad"><span>🏍</span>Cadete</button>' +
       '<button id="fxTar"><span>💲</span>Tarifas</button></div>' +
     '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
     '<input type="search" id="recBusca" placeholder="🔍 Número, nombre o localidad" value="' + esc(recBusca) + '" style="margin-top:10px">';
   $('#actYa').onclick = cargarFlex;
+  if ($('#fxSal')) $('#fxSal').onclick = salioTodo;
   $('#fxPdf').onclick = elegirFlexPdf; $('#fxSuel').onclick = () => abrirScan('alta'); $('#fxCtas').onclick = verCuentas; $('#fxTar').onclick = verTarifas; $('#fxGan').onclick = verGanancias; $('#fxCad').onclick = () => verCadete();
   $('#btnScan').onclick = abrirScan;
   $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
@@ -518,8 +522,8 @@ function pintarFlex() {
   $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + pend.length + '</b></span>' +
     provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' · ' +
       [x.n ? '<b>' + x.n + '</b> sin llegar' : '', x.ok ? '<b>' + x.ok + '</b> ✓' : ''].filter(Boolean).join(' · ') + '</span>').join('') + '</div>' +
-    (() => { const base = FLEX.filter(x => !recFiltro || x.prov === recFiltro), nP = base.filter(x => x.estado !== 'ok').length, nO = base.length - nP;
-      return '<div class="estf">' + [['', 'Todos ' + base.length], ['pend', '⏳ Sin llegar ' + nP], ['ok', '✓ Llegaron ' + nO]].map(([k, t]) => '<button data-est="' + k + '"' + (recEst === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>'; })();
+    (() => { const base = FLEX.filter(x => !recFiltro || x.prov === recFiltro), nP = base.filter(x => x.estado !== 'ok').length, nO = base.filter(enCentroFx).length, nS = base.filter(x => x.sal).length;
+      return '<div class="estf">' + [['', 'Todos ' + (nP + nO)], ['pend', '⏳ Sin llegar ' + nP], ['ok', '✓ En el centro ' + nO], ['sal', '🚚 Salieron ' + nS]].map(([k, t]) => '<button data-est="' + k + '"' + (recEst === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>'; })();
   $('#recProvs').onclick = (e) => {
     const es = e.target.closest('[data-est]'); if (es) { recEst = es.dataset.est; pintarFlex(); return; }
     const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
@@ -527,20 +531,39 @@ function pintarFlex() {
 }
 function pintarFlexLista() {
   const q = recBusca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (!recEst || (recEst === 'ok') === (x.estado === 'ok')) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
+  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (recEst === 'sal' ? !!x.sal : !x.sal && (!recEst || (recEst === 'ok') === (x.estado === 'ok'))) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
   if (!L.length) { $('#recTandas').innerHTML = '<div class="card"><div class="vacio">' + (FLEX.length ? 'Nada con ese filtro.' : 'Todavía no hay Flex subidos por los proveedores.') + '</div></div>'; return; }
   const fila = (x) => '<div class="fx"><div class="q"><span class="n" style="font:600 15px ui-monospace,monospace"><a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span>' +
-      (x.estado === 'ok' ? ' <span class="ck ok">✓</span>' : x.estado === 'falta' ? ' <span class="ck fa">✕ No llegó</span>' : '') +
+      (x.sal ? ' <span class="ck" style="background:#e2e8f0;color:#334155">🚚 Salió</span>' : x.estado === 'ok' ? ' <span class="ck ok">✓</span>' : x.estado === 'falta' ? ' <span class="ck fa">✕ No llegó</span>' : '') +
       '<div>' + (x.pdf === 'escaneado' && !x.dest ? '🔫 Escaneado suelto' + (x.seller ? ' · vendedor #' + esc(x.seller) : '') : '<b style="color:var(--tx)">' + esc(x.dest || '—') + '</b> · ' + esc([x.barrio || x.partido, x.loc].filter(Boolean).join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '')) + '</div>' +
       (recFiltro ? '' : '<div>' + esc(x.prov) + '</div>') + '</div>' +
     '<div style="text-align:right">' + (x.zona ? znChip(x.zona) + '<div style="font:700 13px system-ui">' + plata(precioFx(x)) + '</div>' + ganTxt(ganFx(x))
       : '<select data-zid="' + x.id + '"><option value="">❓ Zona</option>' + ['caba', 'c1', 'c2', 'c3'].map(z => '<option value="' + z + '">' + ZN[z][0] + '</option>').join('') + '</select>') + '</div></div>';
+  if (recEst === 'sal') {
+    const T = {}; L.forEach(x => { (T[x.sal] = T[x.sal] || []).push(x); });
+    $('#recTandas').innerHTML = Object.keys(T).sort((a, b) => b - a).map(t => '<div class="card"><div class="sub" style="margin-top:0;display:flex;align-items:center;gap:6px"><span style="flex:1">🚚 Salieron ' + diaTxt(+t) + ' ' + hhmm(+t) + ' · ' + T[t].length + '</span>' +
+      '<a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + T[t].map(fila).join('') + '</div>').join('');
+    return;
+  }
   const pend = L.filter(x => x.estado !== 'ok').sort((a, b) => a.t - b.t), ok = L.filter(x => x.estado === 'ok').sort((a, b) => b.tc - a.tc);
   const tot = ok.reduce((a, x) => a + precioFx(x), 0);
   $('#recTandas').innerHTML =
     (pend.length ? '<div class="card"><div class="sub" style="margin-top:0">📦 Por controlar · ' + pend.length + '</div>' + pend.map(fila).join('') + '</div>' : '') +
-    (ok.length ? '<div class="card"><div class="sub" style="margin-top:0">✓ Controlados · ' + ok.length + ' · ' + plata(tot) + ' · ganancia ' + ganTxt(ok.reduce((a, x) => a + ganFx(x), 0)) + '</div>' + ok.map(fila).join('') + '</div>' : '');
+    (ok.length ? '<div class="card"><div class="sub" style="margin-top:0">✓ En el centro · ' + ok.length + ' · ' + plata(tot) + ' · ganancia ' + ganTxt(ok.reduce((a, x) => a + ganFx(x), 0)) + '</div>' + ok.map(fila).join('') + '</div>' : '');
 }
+// 🚚 se fue todo con el cadete: lo que estaba en el centro queda en 0 (sigue en el sistema para cuentas y ganancias)
+async function salioTodo() {
+  const L = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro));
+  if (!L.length) return;
+  if (!confirm('🚚 ¿Salieron los ' + L.length + ' envíos que están en el centro' + (recFiltro ? ' de ' + recFiltro : '') + '?\n\nQuedan en 0 en el centro (siguen guardados para cuentas y ganancias).')) return;
+  try { const r = await api('places/flex', { accion: 'salida', prov: recFiltro || '' }); await cargarFlex(); alert('🚚 Listo: salieron ' + r.n + ' envíos.'); }
+  catch (e) { alert('No se pudo: ' + e.message); }
+}
+$('#recTandas').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-dsal]'); if (!a) return; e.preventDefault();
+  if (!confirm('¿Deshacer esta salida? Vuelven a estar en el centro.')) return;
+  try { await api('places/flex', { accion: 'deshacerSalida', t: +a.dataset.dsal }); await cargarFlex(); } catch (er) { alert('No se pudo: ' + er.message); }
+});
 // zona elegida a mano: queda para ese CP (los próximos del mismo CP salen solos)
 $('#recTandas').addEventListener('change', async (e) => {
   const sl = e.target.closest('[data-zid]'); if (!sl || !sl.value) return;
