@@ -71,6 +71,24 @@
   .seg button.on { background:#fff; color:#111827; box-shadow:0 1px 3px rgba(0,0,0,.12); }
   .zn { display:inline-block; border-radius:6px; padding:1px 6px; font:800 11px system-ui,sans-serif; }
   .fx { display:flex; align-items:center; gap:8px; padding:9px 2px; border-bottom:1px solid var(--bd); }
+  .fxk { cursor:pointer; border:2px solid transparent; }
+  .fxk.on { border-color:#1e293b; background:#fff; }
+  .fxdos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .fxdos button { border:0; border-radius:14px; padding:14px 6px; color:#fff; font:700 26px system-ui; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .fxdos b { font-size:16px; } .fxdos small { font-size:11px; font-weight:600; opacity:.85; }
+  .fx2 { border-bottom:1px solid var(--bd); padding:10px 2px; cursor:pointer; }
+  .fx2.abierto { background:#f8fafc; }
+  .fx2 .r1 { display:flex; align-items:center; gap:8px; }
+  .fx2 .nro { font:800 16px ui-monospace,monospace; color:#0f172a; min-width:58px; }
+  .fx2 .pv { flex:1; min-width:0; font-size:14px; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fx2 .pr { text-align:right; font:700 14px system-ui; line-height:1.25; }
+  .fx2 .det { margin:8px 0 2px 66px; font-size:14px; line-height:1.6; }
+  .diab { display:flex; align-items:center; gap:8px; }
+  .diab div { flex:1; text-align:center; } .diab b { font-size:17px; display:block; } .diab small { color:var(--mut); }
+  .diab button { border:0; background:#e2e8f0; border-radius:10px; width:44px; height:44px; font-size:18px; cursor:pointer; }
+  .diab button:disabled { opacity:.3; }
+  .masb { display:flex; gap:12px; align-items:center; width:100%; text-align:left; border:0; background:#f1f5f9; border-radius:12px; padding:12px; margin-top:6px; cursor:pointer; }
+  .masb span { font-size:26px; } .masb b { display:block; font-size:15px; } .masb small { color:var(--mut); }
   .fxb { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
   .gan { color:#15803d; font:700 12px system-ui; }
   .gbar { display:flex; align-items:flex-end; gap:3px; height:140px; padding:6px 0 0; border-bottom:2px solid #cbd5e1; }
@@ -493,63 +511,103 @@ async function cargarFlex() {
 }
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
 const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
+const nroFx = (x) => '#' + String(x.nro || 0).padStart(4, '0');
+let recSalDia = '', fxAbierto = '';
+// pantalla Flex: lo importante arriba (en el centro / por llegar / despachados) y los 2 botones de escanear
 function pintarFlex() {
-  const pend = FLEX.filter(x => x.estado !== 'ok');
-  const provs = [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length, ok: FLEX.filter(x => x.prov === p && enCentroFx(x)).length }))
-    .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
-  const sinZona = FLEX.filter(x => !x.zona).length;
+  const est = recEst || 'ok';
+  const enC = FLEX.filter(enCentroFx), porL = FLEX.filter(x => x.estado !== 'ok'), hoy = diaAR(Date.now());
+  const despHoy = FLEX.filter(x => x.sal && diaAR(x.sal) === hoy).length;
   const vjFlex = VJ && VJ.tipo === 'flex';
-  $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + pend.length + '</b><span style="font-size:16px;flex:1">Flex por controlar</span>' +
-      '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
-    '<div class="kpis"><div class="kpi"><b>' + provs.length + '</b><span>proveedores</span></div><div class="kpi"><b>' + FLEX.filter(enCentroFx).length + '</b><span>✓ en el centro</span></div>' +
-      '<div class="kpi"><b style="' + (sinZona ? 'color:var(--nar)' : '') + '">' + sinZona + '</b><span>sin zona</span></div></div>' +
-    (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control ' + (vjFlex ? 'Flex' : 'Colecta') + ' · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
-        : '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫 Controlar Flex con lector' : '📷 Controlar Flex con cámara') + '</button>') +
-    (() => { const n = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro)).length;
-      return n ? '<button class="big" id="fxSal" style="margin-top:8px;background:#1e293b;color:#fff">🚚 Salió todo ' + (recFiltro ? 'de ' + esc(recFiltro) + ' ' : '') + '(' + n + ') · dejar en 0</button>' : ''; })() +
-    '<div class="fxb"><button id="fxPdf"><span>📄</span>Subir PDF</button><button id="fxSuel"><span>🔫</span>Escanear sueltos</button>' +
-      '<button id="fxCtas"><span>💰</span>Cuentas</button><button id="fxGan"><span>📈</span>Ganancias</button><button id="fxCad"><span>🏍</span>Cadete</button>' +
-      '<button id="fxTar"><span>💲</span>Tarifas</button></div>' +
-    '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
-    '<input type="search" id="recBusca" placeholder="🔍 Número, nombre o localidad" value="' + esc(recBusca) + '" style="margin-top:10px">';
-  $('#actYa').onclick = cargarFlex;
-  if ($('#fxSal')) $('#fxSal').onclick = salioTodo;
-  $('#fxPdf').onclick = elegirFlexPdf; $('#fxSuel').onclick = () => abrirScan('alta'); $('#fxCtas').onclick = verCuentas; $('#fxTar').onclick = verTarifas; $('#fxGan').onclick = verGanancias; $('#fxCad').onclick = () => verCadete();
-  $('#btnScan').onclick = abrirScan;
-  $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
+  const kpi = (k, n, t, col) => '<div class="kpi fxk' + (est === k ? ' on' : '') + '" data-est="' + k + '"><b style="color:' + col + '">' + n + '</b><span>' + t + '</span></div>';
+  $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:20px;flex:1">🛵 Flex</b>' +
+      '<button class="btn" id="actYa" style="padding:4px 10px">↻</button><button class="btn" id="fxMas" style="padding:4px 10px">⚙ Más</button></div>' +
+    '<div class="kpis">' + kpi('ok', enC.length, '📦 en el centro', '#166534') + kpi('pend', porL.length, '⏳ por llegar', '#c2410c') + kpi('sal', despHoy, '🚚 despachados hoy', '#334155') + '</div>' +
+    '<div class="fxdos">' +
+      (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
+        : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
+      '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>paquetes sueltos + zona</small></button></div>' +
+    '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
+  $('#actYa').onclick = cargarFlex; $('#fxMas').onclick = verMasFlex;
+  $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta');
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
-  $('#recProvs').hidden = !provs.length;
-  $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + pend.length + '</b></span>' +
-    provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' · ' +
-      [x.n ? '<b>' + x.n + '</b> sin llegar' : '', x.ok ? '<b>' + x.ok + '</b> ✓' : ''].filter(Boolean).join(' · ') + (x.n || x.ok ? '' : '0 en el centro') + '</span>').join('') + '</div>' +
-    (() => { const base = FLEX.filter(x => !recFiltro || x.prov === recFiltro), nP = base.filter(x => x.estado !== 'ok').length, nO = base.filter(enCentroFx).length, nS = base.filter(x => x.sal).length;
-      return '<div class="estf">' + [['', 'Todos ' + (nP + nO)], ['pend', '⏳ Sin llegar ' + nP], ['ok', '✓ En el centro ' + nO], ['sal', '🚚 Salieron ' + nS]].map(([k, t]) => '<button data-est="' + k + '"' + (recEst === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>'; })();
-  $('#recProvs').onclick = (e) => {
-    const es = e.target.closest('[data-est]'); if (es) { recEst = es.dataset.est; pintarFlex(); return; }
-    const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
+  $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
+  // proveedores de lo que se está viendo
+  const base = est === 'ok' ? enC : est === 'pend' ? porL : FLEX.filter(x => x.sal && diaAR(x.sal) === diaSal());
+  const provs = [...new Set(base.map(x => x.prov))].map(p => ({ p, n: base.filter(x => x.prov === p).length })).sort((a, b) => b.n - a.n);
+  if (recFiltro && !provs.some(x => x.p === recFiltro)) provs.push({ p: recFiltro, n: 0 });
+  $('#recProvs').hidden = provs.length < 2 && !recFiltro;
+  $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#475569">Todos <b>' + base.length + '</b></span>' +
+    provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' <b>' + x.n + '</b></span>').join('') + '</div>';
+  $('#recProvs').onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
   pintarFlexLista();
 }
+// días con despachos (para las flechitas)
+function diasSal() { return [...new Set(FLEX.filter(x => x.sal).map(x => diaAR(x.sal)))].sort(); }
+function diaSal() { const D = diasSal(); if (!recSalDia || !D.includes(recSalDia)) recSalDia = D[D.length - 1] || diaAR(Date.now()); return recSalDia; }
 function pintarFlexLista() {
-  const q = recBusca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (recEst === 'sal' ? !!x.sal : !x.sal && (!recEst || (recEst === 'ok') === (x.estado === 'ok'))) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
-  if (!L.length) { $('#recTandas').innerHTML = '<div class="card"><div class="vacio">' + (FLEX.length ? 'Nada con ese filtro.' : 'Todavía no hay Flex subidos por los proveedores.') + '</div></div>'; return; }
-  const fila = (x) => '<div class="fx"><div class="q"><span class="n" style="font:600 15px ui-monospace,monospace"><a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span>' +
-      (x.sal ? ' <span class="ck" style="background:#e2e8f0;color:#334155">🚚 Salió</span>' : x.estado === 'ok' ? ' <span class="ck ok">✓</span>' : x.estado === 'falta' ? ' <span class="ck fa">✕ No llegó</span>' : '') +
-      '<div>' + (x.pdf === 'escaneado' && !x.dest ? '🔫 Escaneado suelto' + (x.seller ? ' · vendedor #' + esc(x.seller) : '') : '<b style="color:var(--tx)">' + esc(x.dest || '—') + '</b> · ' + esc([x.barrio || x.partido, x.loc].filter(Boolean).join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '')) + '</div>' +
-      (recFiltro ? '' : '<div>' + esc(x.prov) + '</div>') + '</div>' +
-    '<div style="text-align:right">' + (x.zona ? znChip(x.zona) + '<div style="font:700 13px system-ui">' + plata(precioFx(x)) + '</div>' + ganTxt(ganFx(x))
-      : '<select data-zid="' + x.id + '"><option value="">❓ Zona</option>' + ['caba', 'c1', 'c2', 'c3'].map(z => '<option value="' + z + '">' + ZN[z][0] + '</option>').join('') + '</select>') + '</div></div>';
-  if (recEst === 'sal') {
+  const est = recEst || 'ok';
+  const q = sinAcento(recBusca.trim()), qd = q.replace(/\D/g, '');
+  const soloNum = /^#?\d+$/.test(q), busca = (x) => (soloNum && (String(x.nro) === String(+qd) || x.id.includes(qd))) || (!soloNum && sinAcento([x.dest, x.dir, x.loc, x.partido, x.barrio, x.prov, x.cp].join(' ')).includes(q));
+  let L;
+  if (q) L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && busca(x));                 // buscando: en todos lados
+  else L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (est === 'ok' ? enCentroFx(x) : est === 'pend' ? x.estado !== 'ok' : x.sal && diaAR(x.sal) === diaSal()));
+  const estado = (x) => x.sal ? '<span class="ck" style="background:#e2e8f0;color:#334155">🚚 ' + diaTxt(x.sal) + '</span>' : x.estado === 'ok' ? '<span class="ck ok">✓ en el centro</span>'
+    : x.estado === 'falta' ? '<span class="ck fa">✕ no llegó</span>' : '<span class="ck" style="background:#ffedd5;color:#9a3412">⏳ por llegar</span>';
+  const fila = (x) => '<div class="fx2' + (fxAbierto === x.id ? ' abierto' : '') + '" data-fxid="' + x.id + '"><div class="r1">' +
+      '<b class="nro">' + nroFx(x) + '</b>' + (x.zona ? znChip(x.zona) : '<select data-zid="' + x.id + '"><option value="">❓ Zona</option>' + ['caba', 'c1', 'c2', 'c3'].map(z => '<option value="' + z + '">' + ZN[z][0] + '</option>').join('') + '</select>') +
+      '<span class="pv">' + esc(x.prov) + '</span>' +
+      (x.zona ? '<span class="pr">' + plata(precioFx(x)) + '<br>' + ganTxt(ganFx(x)) + '</span>' : '') + '</div>' +
+    (fxAbierto === x.id ? '<div class="det">' + (q ? estado(x) + '<br>' : '') +
+      '<div>📦 Envío <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</a></div>' +
+      (x.dest ? '<div>👤 ' + esc(x.dest) + '</div>' : '') + (x.dir ? '<div>📍 ' + esc(x.dir) + '</div>' : '') +
+      ([x.barrio, x.loc, x.partido].filter(Boolean).length ? '<div>🏘 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' : '') +
+      (x.pdf === 'escaneado' ? '<div>🔫 Escaneado a mano' + (x.seller ? ' · vendedor #' + esc(x.seller) : '') + '</div>' : '') +
+      '<div class="mut">' + [x.t ? 'Cargado ' + diaTxt(x.t) + ' ' + hhmm(x.t) : '', x.tc && x.estado === 'ok' ? 'llegó ' + diaTxt(x.tc) + ' ' + hhmm(x.tc) : '', x.sal ? 'salió ' + diaTxt(x.sal) + ' ' + hhmm(x.sal) : ''].filter(Boolean).join(' · ') + '</div>' +
+      (x.zona ? '<div class="mut">Cobrás ' + plata(precioFx(x)) + ' · cadete ' + plata(costoFx(x)) + ' · ganás ' + ganTxt(ganFx(x)) + '</div>' : '') + '</div>' : '') + '</div>';
+  const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
+  const orden = (A) => A.sort((a, b) => (b.nro || 0) - (a.nro || 0));
+  let html = '';
+  if (q) html = '<div class="card"><div class="sub" style="margin-top:0">🔍 ' + L.length + ' encontrados</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">Nada con eso.</div>') + '</div>';
+  else if (est === 'sal') {
+    const D = diasSal(), i = D.indexOf(diaSal());
+    html = '<div class="card"><div class="diab"><button data-dia="' + (D[i - 1] || '') + '"' + (i > 0 ? '' : ' disabled') + '>◀</button><div><b>' + diaLindo(diaSal()) + '</b><small>' + L.length + ' paquetes despachados · ' + suma(L) + '</small></div>' +
+      '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>';
     const T = {}; L.forEach(x => { (T[x.sal] = T[x.sal] || []).push(x); });
-    $('#recTandas').innerHTML = Object.keys(T).sort((a, b) => b - a).map(t => '<div class="card"><div class="sub" style="margin-top:0;display:flex;align-items:center;gap:6px"><span style="flex:1">🚚 Salieron ' + diaTxt(+t) + ' ' + hhmm(+t) + ' · ' + T[t].length + '</span>' +
-      '<a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + T[t].map(fila).join('') + '</div>').join('');
-    return;
+    html += (L.length ? Object.keys(T).sort((a, b) => b - a).map(t => '<div class="sub" style="display:flex;gap:6px"><span style="flex:1">🚚 ' + hhmm(+t) + ' · ' + T[t].length + '</span><a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + orden(T[t]).map(fila).join('')).join('')
+      : '<div class="vacio">No hay despachos.</div>') + '</div>';
+  } else if (est === 'pend') {
+    html = '<div class="card"><div class="sub" style="margin-top:0">⏳ Por llegar · ' + L.length + '</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">No falta llegar nada.</div>') + '</div>';
+  } else {
+    html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' +
+      (L.length ? orden(L).map(fila).join('') : '<div class="vacio">El centro está en 0 ✓</div>') + '</div>' +
+      (L.length ? '<button class="btn" id="fxSal" style="width:100%;margin-top:4px;padding:10px">🚚 Despachar al cadete ' + (recFiltro ? 'lo de ' + esc(recFiltro) + ' ' : 'todo ') + '(' + L.length + ') · dejar en 0</button>' : '');
   }
-  const pend = L.filter(x => x.estado !== 'ok').sort((a, b) => a.t - b.t), ok = L.filter(x => x.estado === 'ok').sort((a, b) => b.tc - a.tc);
-  const tot = ok.reduce((a, x) => a + precioFx(x), 0);
-  $('#recTandas').innerHTML =
-    (pend.length ? '<div class="card"><div class="sub" style="margin-top:0">📦 Por controlar · ' + pend.length + '</div>' + pend.map(fila).join('') + '</div>' : '') +
-    (ok.length ? '<div class="card"><div class="sub" style="margin-top:0">✓ En el centro · ' + ok.length + ' · ' + plata(tot) + ' · ganancia ' + ganTxt(ok.reduce((a, x) => a + ganFx(x), 0)) + '</div>' + ok.map(fila).join('') + '</div>' : '');
+  $('#recTandas').innerHTML = html;
+  if ($('#fxSal')) $('#fxSal').onclick = salioTodo;
+}
+// tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
+$('#recTandas').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-dia]'); if (d) { if (d.dataset.dia) { recSalDia = d.dataset.dia; pintarFlex(); } return; }
+  if (e.target.closest('a,select,button')) return;
+  const f = e.target.closest('[data-fxid]'); if (!f || !(tab === 'cen' && RMODO === 'flex')) return;
+  fxAbierto = fxAbierto === f.dataset.fxid ? '' : f.dataset.fxid; pintarFlexLista();
+});
+// ⚙ Más: lo que no se usa todos los días
+function verMasFlex() {
+  const b = (id, ic, t, d) => '<button class="masb" data-mas="' + id + '"><span>' + ic + '</span><div><b>' + t + '</b><small>' + d + '</small></div></button>';
+  modal('<div style="font-size:20px;font-weight:800;margin-bottom:8px">⚙ Flex · más opciones</div>' +
+    b('ctas', '💰', 'Cuentas y pagos', 'Cuánto debe cada uno, registrar pagos, mandar estado de cuenta') +
+    b('cad', '🏍', 'Cadete', 'Cuánto le debés, hoja para pasarle, marcar pagado') +
+    b('gan', '📈', 'Ganancias', 'Por día, por zona, gráfico') +
+    b('pdf', '📄', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor') +
+    b('tar', '💲', 'Tarifas', 'Costo del cadete, mayorista y minorista por zona') +
+    b('reps', '🗂', 'Reportes de controles', 'Los controles de PDF ya hechos') +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+  document.querySelectorAll('[data-mas]').forEach(x => x.onclick = (e) => {
+    e.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false;
+    ({ ctas: verCuentas, cad: () => verCadete(), gan: verGanancias, pdf: elegirFlexPdf, tar: verTarifas, reps: verReportes })[x.dataset.mas]();
+  });
 }
 // 🚚 se fue todo con el cadete: lo que estaba en el centro queda en 0 (sigue en el sistema para cuentas y ganancias)
 async function salioTodo() {
@@ -734,7 +792,7 @@ function verCuentas() {
       '<div style="text-align:right"><b style="color:' + (c.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + (c.saldo < 0 ? 'a favor ' + plata(-c.saldo) : plata(c.saldo)) + '</b><div class="mut">' + (c.saldo > 0 ? 'debe' : 'al día') + '</div></div></div>').join('')
       : '<div class="vacio">Todavía no hay envíos Flex que hayan llegado.</div>') + '</div>' +
     '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
-  document.querySelectorAll('[data-cta]').forEach(d => d.onclick = (e) => { e.stopPropagation(); verCuenta(L[+d.dataset.cta]); });
+  document.querySelectorAll('[data-cta]').forEach(d => d.onclick = (e) => { e.stopPropagation(); PAGO_NUEVO = null; verCuenta(L[+d.dataset.cta]); });
 }
 async function verCuenta(c) {
   modal('<div class="vacio">Cargando la cuenta…</div>', () => {});
@@ -747,6 +805,8 @@ async function verCuenta(c) {
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n + ' = ' + plata(c.zonas[z].monto)).join(' · ') + '</div></div>' +
     '<div style="display:flex;gap:6px"><input id="pgM" inputmode="numeric" placeholder="$ pagó" style="flex:1;padding:10px;border:2px solid #cbd5e1;border-radius:10px;font:700 16px system-ui"><input id="pgN" placeholder="nota" style="flex:1;padding:10px;border:2px solid #cbd5e1;border-radius:10px;font:600 14px system-ui"></div>' +
     '<button class="big ok" id="pgOk" style="margin-top:6px">💵 Registrar pago</button>' +
+    (PAGO_NUEVO && PAGO_NUEVO.cliente === c.cliente ? '<div style="margin-top:8px;background:#dcfce7;border-radius:10px;padding:8px;text-align:center;font-weight:700;color:#166534">✓ Pago de ' + plata(PAGO_NUEVO.monto) + ' registrado</div>' : '') +
+    '<button class="big" id="ctMan" style="margin-top:6px;background:#25d366;color:#fff">📤 Mandar estado de cuenta' + (PAGO_NUEVO && PAGO_NUEVO.cliente === c.cliente ? ' (con el pago)' : '') + '</button>' +
     '<div style="display:flex;gap:6px;margin-top:10px;align-items:center"><span class="mut" style="flex:0 0 auto">Tarifa</span><select id="ctT" style="flex:1;padding:8px;border-radius:8px;font:700 14px system-ui">' +
       ['min', 'may'].map(k => '<option value="' + k + '"' + (c.tarifa === k ? ' selected' : '') + '>' + TARIFA[k] + '</option>').join('') + '</select>' +
       (suelto ? '<input id="ctA" placeholder="alias" value="' + esc(c.alias || '') + '" style="flex:1;padding:8px;border:2px solid #cbd5e1;border-radius:8px;font:600 14px system-ui">' : '') +
@@ -758,11 +818,16 @@ async function verCuenta(c) {
       : '<div class="vacio">Sin movimientos.</div>') + '</div>' +
     '<button class="big sec" id="ctV" style="margin-top:10px">← Cuentas</button>', () => {});
   const recargar = async () => { await cargarFlex(); const n = FLEX_CU.find(x => x.cliente === c.cliente) || c; verCuenta(n); };
+  $('#ctMan').onclick = (e) => { e.stopPropagation(); mandarCuenta(c, m, PAGO_NUEVO && PAGO_NUEVO.cliente === c.cliente ? PAGO_NUEVO.monto : 0); };
   $('#pgOk').onclick = async (e) => {
     e.stopPropagation();
     const monto = +String($('#pgM').value).replace(/\D/g, ''); if (!monto) return alert('Poné cuánto pagó.');
     if (!confirm('¿Registrar pago de ' + plata(monto) + ' de ' + nombreCli(c) + '?')) return;
-    try { await api('places/flex', { accion: 'pago', cliente: c.cliente, monto, nota: $('#pgN').value }); recargar(); } catch (er) { alert('No se pudo: ' + er.message); }
+    try {
+      await api('places/flex', { accion: 'pago', cliente: c.cliente, monto, nota: $('#pgN').value });
+      await cargarFlex(); const n = FLEX_CU.find(x => x.cliente === c.cliente) || c;
+      PAGO_NUEVO = { cliente: c.cliente, monto }; await verCuenta(n);
+    } catch (er) { alert('No se pudo: ' + er.message); }
   };
   $('#ctG').onclick = async (e) => {
     e.stopPropagation();
@@ -775,6 +840,46 @@ async function verCuenta(c) {
     if (!confirm('¿Borrar este pago?')) return;
     try { await api('places/flex', { accion: 'borrarPago', id: +a.dataset.bp }); recargar(); } catch (er) { alert('No se pudo: ' + er.message); }
   });
+}
+
+// estado de cuenta como imagen (para mandar por WhatsApp): saldo, por zona y últimos movimientos
+function cuentaPng(c, m, pagoNuevo) {
+  const movs = m.movs.slice().reverse().slice(0, 14), W = 1080, fila = 92, H = 560 + movs.length * fila + 120;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
+  g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0d47a1'; g.fillRect(0, 0, W, 150);
+  txt('Estado de cuenta · Envíos Flex', 60, 78, '800 50px system-ui', '#fff');
+  txt(nombreCli(c) + ' · ' + new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), 60, 125, '500 34px system-ui', '#dbeafe');
+  const debe = m.saldo > 0;
+  g.fillStyle = debe ? '#fee2e2' : '#dcfce7'; g.beginPath(); g.roundRect(40, 180, W - 80, 230, 28); g.fill();
+  txt(debe ? 'Saldo a pagar' : m.saldo < 0 ? 'Saldo a favor' : 'Cuenta al día', W / 2, 245, '600 38px system-ui', debe ? '#991b1b' : '#166534', 'center');
+  txt(plata(Math.abs(m.saldo)), W / 2, 335, '800 92px system-ui', debe ? '#b91c1c' : '#15803d', 'center');
+  if (pagoNuevo) txt('✓ Recibimos tu pago de ' + plata(pagoNuevo), W / 2, 388, '700 32px system-ui', '#166534', 'center');
+  const zs = ['caba', 'c1', 'c2', 'c3', ''].filter(z => (c.zonas || {})[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join('  ·  ');
+  txt('Envíos: ' + zs, 60, 470, '600 32px system-ui', '#334155');
+  txt('Últimos movimientos', 60, 530, '800 34px system-ui', '#0f172a');
+  let y = 560;
+  movs.forEach((x, i) => {
+    g.fillStyle = i % 2 ? '#f8fafc' : '#fff'; g.fillRect(40, y, W - 80, fila);
+    const cargo = x.tipo === 'cargo';
+    txt(cargo ? x.n + ' envío' + (x.n === 1 ? '' : 's') + ' · ' + x.dia.split('-').reverse().slice(0, 2).join('/') : 'Pago · ' + new Date(x.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }) + (x.nota ? ' · ' + x.nota : ''), 70, y + 40, '600 32px system-ui', '#0f172a');
+    if (cargo) txt(['caba', 'c1', 'c2', 'c3', ''].filter(z => x.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + x.zonas[z].n).join(' · '), 70, y + 76, '500 26px system-ui', '#64748b');
+    txt((cargo ? '+' : '−') + plata(x.monto), W - 70, y + 40, '800 34px system-ui', cargo ? '#b91c1c' : '#15803d', 'right');
+    txt('saldo ' + plata(x.saldo), W - 70, y + 76, '500 26px system-ui', '#64748b', 'right');
+    y += fila;
+  });
+  txt('Mikra · Centro de envío', W / 2, H - 50, '600 28px system-ui', '#94a3b8', 'center');
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+let PAGO_NUEVO = null;
+async function mandarCuenta(c, m, pagoNuevo) {
+  try {
+    const file = new File([await cuentaPng(c, m, pagoNuevo)], 'Estado de cuenta ' + nombreCli(c) + '.png', { type: 'image/png' });
+    const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? 'Saldo a pagar: ' + plata(m.saldo) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: txt }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  } catch (e) { if (e && e.name !== 'AbortError') alert('No se pudo: ' + e.message); }
 }
 /* ---- 📄 PDF Flex subido desde el centro (de cualquier vendedor) ---- */
 function elegirFlexPdf() {
