@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ffe600">
 <title>Centro de envío</title>
 <link rel="manifest" href="manifest.json">
@@ -183,6 +183,17 @@
   #scan .tot small { font-size:15px; font-weight:600; opacity:.8; }
   #scan .hist span.ok { background:#166534; } #scan .hist span.ya { background:#854d0e; } #scan .hist span.mal { background:#991b1b; }
 </style>
+
+<style>
+  /* tipo app: sin zoom y sin que la pantalla se corra para los costados */
+  html, body { max-width:100%; overflow-x:hidden; overscroll-behavior:none; touch-action:pan-y; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  input, select, textarea { font-size:16px !important; }   /* iPhone hace zoom al escribir si la letra es más chica */
+</style>
+<script>
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+  document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let _ultToque = 0; document.addEventListener('touchend', e => { const t = Date.now(); if (t - _ultToque < 300 && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); _ultToque = t; }, { passive: false });
+</script>
 </head>
 <body>
 <header>
@@ -544,9 +555,9 @@ function verCuentas() {
 async function verCuenta(c) {
   modal('<div class="vacio">Cargando la cuenta…</div>', () => {});
   let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente)); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
-  const suelto = /^s\d/.test(c.cliente);
+  const suelto = /^(s\d+$|@)/.test(c.cliente);
   modal('<div style="font-size:20px;font-weight:800">' + esc(nombreCli(c)) + '</div>' +
-    (suelto ? '<div class="mut">Vendedor #' + esc(c.cliente.slice(1)) + '</div>' : '<div class="mut">Cuenta de proveedor · ' + esc(c.cliente) + '</div>') +
+    (suelto ? '<div class="mut">' + (/^s\d/.test(c.cliente) ? 'Vendedor #' + esc(c.cliente.slice(1)) : 'Sin Seller ID (cargado por alias)') + '</div>' : '<div class="mut">Cuenta de proveedor · ' + esc(c.cliente) + '</div>') +
     '<div style="margin:10px 0;background:' + (m.saldo > 0 ? '#fef2f2' : '#f0fdf4') + ';border-radius:12px;padding:12px;text-align:center"><div class="mut">' + (m.saldo > 0 ? 'Debe' : m.saldo < 0 ? 'Tiene a favor' : 'Está al día') + '</div>' +
       '<b style="font-size:30px;color:' + (m.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + plata(Math.abs(m.saldo)) + '</b>' +
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n + ' = ' + plata(c.zonas[z].monto)).join(' · ') + '</div></div>' +
@@ -638,10 +649,12 @@ function pedirZona(id, info) {
     const box = $('#scZona'), col = { caba: '#16a34a', c1: '#ea580c', c2: '#0284c7', c3: '#65a30d' };
     box.innerHTML = '<div style="color:#fff;text-align:center;font:700 16px system-ui"><span style="font:800 20px ui-monospace,monospace">' + numLindo(id) + '</span><br>' + info + '<br><small style="opacity:.7">Elegí la zona (o tecla 1-4)</small></div>' +
       ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'outline:4px solid #fff;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null })) + '</small></button>').join('') +
+      '<input id="zAli" list="zAliL" placeholder="🏷 Alias (opcional): ej. El Chino" value="' + esc(SC.altaAlias || '') + '" autocomplete="off" style="padding:14px;border:0;border-radius:14px;font:700 18px system-ui;text-align:center">' +
+      '<datalist id="zAliL">' + [...new Set(Object.values(FLEX_CLI).map(c => c.alias).filter(Boolean))].sort().map(a => '<option value="' + esc(a) + '">').join('') + '</datalist>' +
       '<button data-z="" style="background:#374151;color:#fff;font-size:16px">Cancelar</button>';
     box.style.display = 'flex';
-    const fin = (z) => { box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z); };
-    const tecla = (e) => { const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
+    const fin = (z) => { const alias = ($('#zAli').value || '').trim(); box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z, alias } : null); };
+    const tecla = (e) => { if (e.target.id === 'zAli' && e.key !== 'Escape') return; const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
     document.addEventListener('keydown', tecla, true);
     box.onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) fin(b.dataset.z); };
   });
@@ -654,12 +667,15 @@ async function scCodigoAlta(id, raw, ahora) {
   if (!zona) {
     const cli = x ? x.cliente : (Object.keys(FLEX_CLI).find(k => k === 's' + seller) || ''), quien = x ? x.prov : seller ? (((FLEX_CLI['s' + seller] || {}).alias) || 'Vendedor #' + seller) : 'Sin vendedor (código de barras)';
     SC.altaCli = cli || (seller ? 's' + seller : '');
-    bip(); zona = await pedirZona(id, esc(quien));
-    if (!zona) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
-    ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
+    SC.altaAlias = seller ? ((FLEX_CLI['s' + seller] || {}).alias || '') : '';
+    bip(); const el = await pedirZona(id, esc(quien));
+    if (!el) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
+    zona = el.z; var alias = el.alias; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
   }
   try {
-    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona });
+    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, alias: alias || '' });
+    if (alias && seller) FLEX_CLI['s' + seller] = Object.assign(FLEX_CLI['s' + seller] || { tarifa: 'min' }, { alias });
+    if (alias && r.fila && r.fila.cliente) FLEX_CLI[r.fila.cliente] = Object.assign(FLEX_CLI[r.fila.cliente] || { tarifa: 'min' }, { alias });
     const f = r.fila; const i = FLEX.findIndex(g => g.id === id); if (i >= 0) FLEX[i] = f; else FLEX.unshift(f); ls.set('cen-flex', FLEX);
     SC.n++; SC.altaTot = (SC.altaTot || 0) + (f.venta || 0); $('#scCnt').textContent = SC.n;
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + esc(f.prov) + ' · ' + znChip(f.zona) + ' ' + plata(f.venta));
