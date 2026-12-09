@@ -90,6 +90,11 @@
   .pchips { display:flex; flex-wrap:wrap; gap:6px; }
   .pchips span { color:#fff; border-radius:14px; padding:4px 10px; font-size:13px; font-weight:600; cursor:pointer; user-select:none; }
   .pchips span.off { opacity:.35; }
+  .estf { display:flex; gap:6px; margin-top:8px; }
+  .estf button { flex:1; border:2px solid #cbd5e1; background:#fff; border-radius:10px; padding:7px 4px; font:700 13px system-ui; cursor:pointer; color:#334155; }
+  .estf button.on { background:#1e293b; color:#fff; border-color:#1e293b; }
+  #zSug { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; min-height:0; }
+  #zSug span { background:#fff; color:#0f172a; border-radius:14px; padding:7px 12px; font:700 15px system-ui; cursor:pointer; }
   .dias { display:flex; align-items:center; gap:8px; }
   .dias button { border:1px solid var(--bd); background:#fff; border-radius:10px; width:38px; height:36px; font-size:18px; cursor:pointer; }
   .dias button:disabled { opacity:.3; }
@@ -317,7 +322,7 @@ function pintarPcs() {
 
 /* ---------- RECIBIDOS (principal) ---------- */
 let CTL = {};                                  // ✓ controlados (📦 Controlar del Lector QR o desde acá)
-let REC = [], recDia = 0, recFiltro = '', recBusca = '', recAbiertas = new Set(ls.get('cen-abiertas', [])), recVistos = null;
+let REC = [], recDia = 0, recFiltro = '', recEst = '', recBusca = '', recAbiertas = new Set(ls.get('cen-abiertas', [])), recVistos = null;
 const inicioDia = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
 let STOCK_ACT = 0, STOCK_PC = '', PEDIDO = 0, ultPedido = 0;
 // al entrar (o volver a la app) se le pide a la PC con Places abierto que lea la colecta YA
@@ -493,13 +498,18 @@ function pintarFlex() {
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
   $('#recProvs').hidden = !provs.length;
   $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + pend.length + '</b></span>' +
-    provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' <b>' + x.n + '</b>' + (x.ok ? ' · ✓' + x.ok : '') + '</span>').join('') + '</div>';
-  $('#recProvs').onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
+    provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' · ' +
+      [x.n ? '<b>' + x.n + '</b> sin llegar' : '', x.ok ? '<b>' + x.ok + '</b> ✓' : ''].filter(Boolean).join(' · ') + '</span>').join('') + '</div>' +
+    (() => { const base = FLEX.filter(x => !recFiltro || x.prov === recFiltro), nP = base.filter(x => x.estado !== 'ok').length, nO = base.length - nP;
+      return '<div class="estf">' + [['', 'Todos ' + base.length], ['pend', '⏳ Sin llegar ' + nP], ['ok', '✓ Llegaron ' + nO]].map(([k, t]) => '<button data-est="' + k + '"' + (recEst === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>'; })();
+  $('#recProvs').onclick = (e) => {
+    const es = e.target.closest('[data-est]'); if (es) { recEst = es.dataset.est; pintarFlex(); return; }
+    const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
   pintarFlexLista();
 }
 function pintarFlexLista() {
   const q = recBusca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
+  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (!recEst || (recEst === 'ok') === (x.estado === 'ok')) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
   if (!L.length) { $('#recTandas').innerHTML = '<div class="card"><div class="vacio">' + (FLEX.length ? 'Nada con ese filtro.' : 'Todavía no hay Flex subidos por los proveedores.') + '</div></div>'; return; }
   const fila = (x) => '<div class="fx"><div class="q"><span class="n" style="font:600 15px ui-monospace,monospace"><a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span>' +
       (x.estado === 'ok' ? ' <span class="ck ok">✓</span>' : x.estado === 'falta' ? ' <span class="ck fa">✕ No llegó</span>' : '') +
@@ -645,19 +655,37 @@ async function leerFlexPdf(files) {
 }
 /* ---- 🔫 ESCANEAR SUELTOS: el que viene a despachar → pip → elegir zona (1 toque) → queda cargado y cobrado ---- */
 let ZONA_ULT = ls.get('cen-zona-ult', 'caba');
+const sinAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// alias usados: los últimos que pusiste primero, después los de las cuentas
+function aliasHist() {
+  const h = ls.get('cen-alias-hist', []), vis = new Set(), out = [];
+  h.concat(Object.values(FLEX_CLI).map(c => c.alias)).forEach(a => { a = String(a || '').trim(); const k = sinAcento(a); if (a && !vis.has(k)) { vis.add(k); out.push(a); } });
+  return out;
+}
+function aliasGuardar(a) {
+  a = String(a || '').trim(); if (!a) return;
+  ls.set('cen-alias-hist', [a].concat(ls.get('cen-alias-hist', []).filter(x => sinAcento(x) !== sinAcento(a))).slice(0, 60));
+}
 function pedirZona(id, info) {
   return new Promise(res => {
     const box = $('#scZona'), col = { caba: '#16a34a', c1: '#ea580c', c2: '#0284c7', c3: '#65a30d' };
     box.innerHTML = '<div style="color:#fff;text-align:center;font:700 16px system-ui"><span style="font:800 20px ui-monospace,monospace">' + numLindo(id) + '</span><br>' + info + '<br><small style="opacity:.7">Elegí la zona (o tecla 1-4)</small></div>' +
       ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'outline:4px solid #fff;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null })) + '</small></button>').join('') +
-      '<input id="zAli" list="zAliL" placeholder="🏷 Alias (opcional): ej. El Chino" value="' + esc(SC.altaAlias || '') + '" autocomplete="off" style="padding:14px;border:0;border-radius:14px;font:700 18px system-ui;text-align:center">' +
-      '<datalist id="zAliL">' + [...new Set(Object.values(FLEX_CLI).map(c => c.alias).filter(Boolean))].sort().map(a => '<option value="' + esc(a) + '">').join('') + '</datalist>' +
+      '<input id="zAli" placeholder="🏷 Alias (opcional): ej. El Chino" value="' + esc(SC.altaAlias || '') + '" autocomplete="off" style="padding:14px;border:0;border-radius:14px;font:700 18px system-ui;text-align:center"><div id="zSug"></div>' +
       '<button data-z="" style="background:#374151;color:#fff;font-size:16px">Cancelar</button>';
     box.style.display = 'flex';
+    const sug = () => {
+      const q = sinAcento($('#zAli').value.trim()), todos = aliasHist();
+      const L = q ? todos.filter(a => sinAcento(a).startsWith(q)).concat(todos.filter(a => !sinAcento(a).startsWith(q) && sinAcento(a).includes(q))) : todos;
+      $('#zSug').innerHTML = L.filter(a => sinAcento(a) !== q).slice(0, 6).map(a => '<span data-ali="' + esc(a) + '">' + esc(a) + '</span>').join('');
+    };
+    $('#zAli').oninput = sug; sug();
     const fin = (z) => { const alias = ($('#zAli').value || '').trim(); box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z, alias } : null); };
     const tecla = (e) => { if (e.target.id === 'zAli' && e.key !== 'Escape') return; const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
     document.addEventListener('keydown', tecla, true);
-    box.onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) fin(b.dataset.z); };
+    box.onclick = (e) => {
+      const a = e.target.closest('[data-ali]'); if (a) { $('#zAli').value = a.dataset.ali; sug(); return; }
+      const b = e.target.closest('[data-z]'); if (b) fin(b.dataset.z); };
   });
 }
 async function scCodigoAlta(id, raw, ahora) {
@@ -668,10 +696,11 @@ async function scCodigoAlta(id, raw, ahora) {
   if (!zona) {
     const cli = x ? x.cliente : (Object.keys(FLEX_CLI).find(k => k === 's' + seller) || ''), quien = x ? x.prov : seller ? (((FLEX_CLI['s' + seller] || {}).alias) || 'Vendedor #' + seller) : 'Sin vendedor (código de barras)';
     SC.altaCli = cli || (seller ? 's' + seller : '');
-    SC.altaAlias = seller ? ((FLEX_CLI['s' + seller] || {}).alias || '') : '';
+    SC.altaAlias = SC.aliasTanda != null ? SC.aliasTanda : seller ? ((FLEX_CLI['s' + seller] || {}).alias || '') : '';
     bip(); const el = await pedirZona(id, esc(quien));
     if (!el) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
     zona = el.z; var alias = el.alias; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
+    SC.aliasTanda = alias; aliasGuardar(alias);
   }
   try {
     const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, alias: alias || '' });
