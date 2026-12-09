@@ -66,6 +66,15 @@
   #modal { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:20; display:none; align-items:center; justify-content:center; padding:16px; }
   #modal > div { background:#fff; border-radius:16px; padding:20px; max-width:420px; width:100%; }
   [hidden] { display:none !important; }
+  .seg { display:flex; gap:4px; background:#e5e7eb; border-radius:12px; padding:4px; margin-bottom:10px; }
+  .seg button { flex:1; border:0; border-radius:9px; padding:9px; font:800 14px system-ui,sans-serif; background:transparent; color:#6b7280; cursor:pointer; }
+  .seg button.on { background:#fff; color:#111827; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .zn { display:inline-block; border-radius:6px; padding:1px 6px; font:800 11px system-ui,sans-serif; }
+  .fx { display:flex; align-items:center; gap:8px; padding:9px 2px; border-bottom:1px solid var(--bd); }
+  .fx:last-child { border-bottom:0; }
+  .fx .q { flex:1; min-width:0; }
+  .fx .q div { font-size:13px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fx select { font:700 13px system-ui,sans-serif; border-radius:8px; border:2px solid #f59e0b; padding:4px; background:#fffbeb; }
   .pchips { display:flex; flex-wrap:wrap; gap:6px; }
   .pchips span { color:#fff; border-radius:14px; padding:4px 10px; font-size:13px; font-weight:600; cursor:pointer; user-select:none; }
   .pchips span.off { opacity:.35; }
@@ -175,6 +184,7 @@
 <main>
   <!-- RECIBIDOS (principal): todo lo que entró, con hora y proveedor, en vivo -->
   <section id="t-rec">
+    <div class="seg" id="recModo" hidden><button data-rm="colecta">📦 Colecta</button><button data-rm="flex">🛵 Flex</button></div>
     <div class="card" id="recCab"><div class="vacio">Cargando…</div></div>
     <div class="card" id="recProvs" hidden></div>
     <div id="recTandas"></div>
@@ -193,7 +203,7 @@
   </section>
 </main>
 <div id="scan" hidden>
-  <div class="sbar"><b><span id="scIco">📷</span> Controlar · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
+  <div class="sbar"><b><span id="scIco">📷</span> <span id="scTit">Controlar</span> · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
   <div class="vid" id="scVidBox"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="lec" id="scLec"><div style="font-size:64px">🔫</div><div style="font-size:18px;font-weight:700;margin:6px 0 14px">Escaneá con el lector</div><input id="scIn" autocomplete="off" spellcheck="false" placeholder="o escribí el número y Enter"></div><div class="flash" id="scFlash"></div></div>
   <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="big ok" id="scFin" style="padding:14px">✅ Terminar control</button><button class="big sec" id="scCan" style="flex:0 0 auto;width:auto;padding:14px 16px">Cancelar</button></div></div>
 </div>
@@ -258,6 +268,7 @@ function verTab(t) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   // "En el centro" y "Recibidos" usan la misma pantalla (tandas por hora y proveedor)
   $('#t-rec').hidden = t === 'pdf'; $('#t-pdf').hidden = t !== 'pdf';
+  pintarSeg();
   if (t !== 'pdf') {
     const c = recDia === 0 && ls.get('cen-c-' + t, null);
     if (c) { REC = c.lista; STOCK_ACT = c.act || 0; AHORA = Date.now(); recVistos = new Set(REC.map(x => x.id)); pintarRec(); }
@@ -292,6 +303,7 @@ async function pedirActualizar(forzar) {
   try { const j = await api('places/pedir', {}); PEDIDO = j.pedido; } catch (_) {}
 }
 async function cargarRec() {
+  if (tab === 'cen' && RMODO === 'flex') return cargarFlex();
   try {
     let lista;
     if (tab === 'cen') {                     // lo que todavía está en el centro (lista de la colecta que sube la PC)
@@ -325,6 +337,7 @@ function tandas(L) {
   return out;
 }
 function pintarRec() {
+  if (tab === 'cen' && RMODO === 'flex') return pintarFlex();
   const fecha = new Date(inicioDia(recDia));
   const titulo = recDia === 0 ? 'Hoy' : recDia === 1 ? 'Ayer' : DIAS[fecha.getDay()] + ' ' + fecha.getDate() + ' ' + MES[fecha.getMonth()];
   const cuenta = new Map();
@@ -399,6 +412,113 @@ $('#recTandas').onclick = (e) => {
   ls.set('cen-abiertas', [...recAbiertas].slice(-30)); pintarTandas();
 };
 
+
+/* ---------- 🛵 FLEX de los proveedores (suben el PDF en su app; acá se controlan cuando los traen) ---------- */
+let RMODO = ls.get('cen-rmodo', 'colecta');                // "En el centro": Colecta (por defecto) | Flex
+let FLEX = ls.get('cen-flex', []), FLEX_P = ls.get('cen-flex-p', { caba: 5500, c1: 5700, c2: 5900, c3: 9500 });
+const ZN = { caba: ['CABA', '#dcfce7', '#166534'], c1: ['1er cordón', '#ffedd5', '#9a3412'], c2: ['2do cordón', '#e0f2fe', '#075985'], c3: ['3er cordón', '#ecfccb', '#3f6212'], '': ['Sin zona', '#fef3c7', '#92400e'] };
+const plata = (n) => '$' + Number(n || 0).toLocaleString('es-AR');
+const znChip = (z) => { const v = ZN[z || ''] || ZN['']; return '<span class="zn" style="background:' + v[1] + ';color:' + v[2] + '">' + v[0] + '</span>'; };
+function pintarSeg() {
+  const s = $('#recModo'); s.hidden = tab !== 'cen';
+  s.querySelectorAll('[data-rm]').forEach(b => b.classList.toggle('on', b.dataset.rm === RMODO));
+}
+$('#recModo').onclick = (e) => {
+  const b = e.target.closest('[data-rm]'); if (!b || b.dataset.rm === RMODO) return;
+  RMODO = b.dataset.rm; ls.set('cen-rmodo', RMODO); recFiltro = ''; recBusca = ''; pintarSeg();
+  if (RMODO === 'flex') { pintarFlex(); cargarFlex(); } else { REC = []; verTab('cen'); }
+};
+async function cargarFlex() {
+  try {
+    const j = await api('places/flex');
+    FLEX = j.lista || []; FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
+    ls.set('cen-flex', FLEX); ls.set('cen-flex-p', FLEX_P);
+    if (tab === 'cen' && RMODO === 'flex') pintarFlex();
+  } catch (e) { if (tab === 'cen' && RMODO === 'flex') $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
+}
+const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
+function pintarFlex() {
+  const pend = FLEX.filter(x => x.estado !== 'ok');
+  const provs = [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length, ok: FLEX.filter(x => x.prov === p && x.estado === 'ok').length }))
+    .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+  const sinZona = FLEX.filter(x => !x.zona).length;
+  const vjFlex = VJ && VJ.tipo === 'flex';
+  $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + pend.length + '</b><span style="font-size:16px;flex:1">Flex por controlar</span>' +
+      '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
+    '<div class="kpis"><div class="kpi"><b>' + provs.length + '</b><span>proveedores</span></div><div class="kpi"><b>' + FLEX.filter(x => x.estado === 'ok').length + '</b><span>✓ controlados</span></div>' +
+      '<div class="kpi"><b style="' + (sinZona ? 'color:var(--nar)' : '') + '">' + sinZona + '</b><span>sin zona</span></div></div>' +
+    (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control ' + (vjFlex ? 'Flex' : 'Colecta') + ' · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
+        : '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫 Controlar Flex con lector' : '📷 Controlar Flex con cámara') + '</button>') +
+    '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
+    '<input type="search" id="recBusca" placeholder="🔍 Número, nombre o localidad" value="' + esc(recBusca) + '" style="margin-top:10px">';
+  $('#actYa').onclick = cargarFlex;
+  $('#btnScan').onclick = abrirScan;
+  $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
+  $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
+  $('#recProvs').hidden = !provs.length;
+  $('#recProvs').innerHTML = '<div class="pchips"><span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + pend.length + '</b></span>' +
+    provs.map(x => '<span data-p="' + esc(x.p) + '" class="' + (recFiltro && recFiltro !== x.p ? 'off' : '') + '" style="background:' + colorProv(x.p) + '">' + esc(x.p) + ' <b>' + x.n + '</b>' + (x.ok ? ' · ✓' + x.ok : '') + '</span>').join('') + '</div>';
+  $('#recProvs').onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; recFiltro = recFiltro === p.dataset.p ? '' : p.dataset.p; pintarFlex(); };
+  pintarFlexLista();
+}
+function pintarFlexLista() {
+  const q = recBusca.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (!q || (/^\d+$/.test(q) ? x.id.includes(qd) : (x.dest + ' ' + x.loc + ' ' + x.partido + ' ' + x.barrio).toLowerCase().includes(q))));
+  if (!L.length) { $('#recTandas').innerHTML = '<div class="card"><div class="vacio">' + (FLEX.length ? 'Nada con ese filtro.' : 'Todavía no hay Flex subidos por los proveedores.') + '</div></div>'; return; }
+  const fila = (x) => '<div class="fx"><div class="q"><span class="n" style="font:600 15px ui-monospace,monospace"><a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span>' +
+      (x.estado === 'ok' ? ' <span class="ck ok">✓</span>' : x.estado === 'falta' ? ' <span class="ck fa">✕ No llegó</span>' : '') +
+      '<div><b style="color:var(--tx)">' + esc(x.dest || '—') + '</b> · ' + esc([x.barrio || x.partido, x.loc].filter(Boolean).join(', ')) + ' · CP ' + esc(x.cp) + '</div>' +
+      (recFiltro ? '' : '<div>' + esc(x.prov) + '</div>') + '</div>' +
+    '<div style="text-align:right">' + (x.zona ? znChip(x.zona) + '<div style="font:700 13px system-ui">' + plata(x.precio) + '</div>'
+      : '<select data-zid="' + x.id + '"><option value="">❓ Zona</option>' + ['caba', 'c1', 'c2', 'c3'].map(z => '<option value="' + z + '">' + ZN[z][0] + ' ' + plata(FLEX_P[z]) + '</option>').join('') + '</select>') + '</div></div>';
+  const pend = L.filter(x => x.estado !== 'ok').sort((a, b) => a.t - b.t), ok = L.filter(x => x.estado === 'ok').sort((a, b) => b.tc - a.tc);
+  const tot = ok.reduce((a, x) => a + (x.precio || 0), 0);
+  $('#recTandas').innerHTML =
+    (pend.length ? '<div class="card"><div class="sub" style="margin-top:0">📦 Por controlar · ' + pend.length + '</div>' + pend.map(fila).join('') + '</div>' : '') +
+    (ok.length ? '<div class="card"><div class="sub" style="margin-top:0">✓ Controlados · ' + ok.length + ' · ' + plata(tot) + '</div>' + ok.map(fila).join('') + '</div>' : '');
+}
+// zona elegida a mano: queda para ese CP (los próximos del mismo CP salen solos)
+$('#recTandas').addEventListener('change', async (e) => {
+  const sl = e.target.closest('[data-zid]'); if (!sl || !sl.value) return;
+  const x = FLEX.find(f => f.id === sl.dataset.zid); if (!x) return;
+  sl.disabled = true;
+  try {
+    await api('places/flex', { accion: 'zona', id: x.id, zona: sl.value });
+    FLEX.forEach(f => { if (f.id === x.id || (!f.zona && f.cp && f.cp === x.cp)) { f.zona = sl.value; f.precio = FLEX_P[sl.value] || 0; } });
+    ls.set('cen-flex', FLEX); pintarFlex();
+  } catch (er) { sl.disabled = false; alert('No se pudo guardar la zona: ' + er.message); }
+});
+// escanear en modo Flex: lo que hay que controlar = los Flex subidos por ese proveedor que no están ✓ (los que faltaron siguen)
+async function scCodigoFlex(id, ahora) {
+  const x = FLEX.find(f => f.id === id);
+  const det = x ? ' · ' + esc(x.dest || '') + ' ' + znChip(x.zona) : '';
+  if (!VJ) {
+    if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en los Flex subidos<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
+    nuevoViaje(x.prov);
+  }
+  const esp = VJ.esp.find(e => e.id === id);
+  if (VJ.ok[id] || VJ.otros.some(o => o.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>↺ Ya lo escaneaste' + det); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (esp) {
+    VJ.ok[id] = ahora; guardarVj(); SC.n++; $('#scCnt').textContent = SC.n;
+    const n = VJ.esp.filter(e => VJ.ok[e.id]).length, tot = VJ.esp.length;
+    scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + det + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
+    scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
+  }
+  if (x && x.estado === 'ok' && x.prov === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + det); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en los Flex subidos<br><small>No cuenta para este control</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
+  VJ.otros.push({ id, prov: x.prov, t: ahora }); guardarVj(); scTotal();
+  scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>✋ Es de <b>' + esc(x.prov) + '</b>' + det + '<br><small>Va al reporte como "trajo además"</small>');
+  scHist(id, 'ya'); scFlash('ya'); vibrar(3); sonar(false);
+}
+// cuánto se cobra: lo que llegó de ese proveedor, por zona
+function cobroFlex(ids) {
+  const zonas = {}; let total = 0, sinZona = 0;
+  ids.forEach(id => { const x = FLEX.find(f => f.id === id); if (!x) return; if (!x.zona) { sinZona++; return; } zonas[x.zona] = (zonas[x.zona] || 0) + 1; total += FLEX_P[x.zona] || 0; });
+  return { zonas, total, sinZona, precios: FLEX_P };
+}
+const cobroTxt = (c) => ['caba', 'c1', 'c2', 'c3'].filter(z => c.zonas[z]).map(z => ZN[z][0] + ' ' + c.zonas[z] + ' x ' + plata(c.precios[z])).join(' · ');
+const nomFlex = (id) => { const x = FLEX.find(f => f.id === id); return x ? (x.dest || '') + ' · ' + (ZN[x.zona || ''] || ZN[''])[0] : ''; };
+
 /* ---------- ✓ CONTROLAR / ↩ DESCONTROLAR (igual que 📦 Controlar del Lector QR) ---------- */
 function tocarCtl(id) {
   const x = REC.find(r => r.id === id); if (!x) return;
@@ -465,6 +585,10 @@ async function abrirScan() {
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
   SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [], lp: 0 }; SC.nomP = bajarNombres(); SC.nomP.then(() => { if (SC && !VJ) scTotal(); });
+  // Flex o Colecta: si hay un control a medias sigue ese; si no, lo elegido arriba (Colecta | Flex)
+  SC.flex = VJ ? VJ.tipo === 'flex' : RMODO === 'flex';
+  $('#scTit').textContent = SC.flex ? 'Controlar Flex' : 'Controlar';
+  if (SC.flex) cargarFlex();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (scModo() === 'lector') abrirLector(); else abrirCamara();
 }
@@ -567,13 +691,16 @@ function scMostrar(cl, html) {
 // lo que hay que controlar de un proveedor = lo suyo que vino por PDF y todavía no está ✓ (los que faltaron antes siguen contando)
 function pendientesDe(prov) { return REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && (r.id in NOMBRES) && !(CTL[r.id] && CTL[r.id].e === 'ok')); }
 function nuevoViaje(prov) {
-  VJ = { prov, inicio: Date.now(), esp: pendientesDe(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+  if (SC && SC.flex) VJ = { tipo: 'flex', prov, inicio: Date.now(), esp: pendientesFlex(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+  else VJ = { prov, inicio: Date.now(), esp: pendientesDe(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
   guardarVj();
 }
 // sin control empezado: elegir el proveedor (alias) a mano, o escanear el primero
 function scElegir() {
-  const provs = [...new Set(REC.map(provDe))].filter(p => p !== 'Sin proveedor' && p !== 'Devoluciones')
-    .map(p => ({ p, n: pendientesDe(p).length })).sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+  const provs = (SC && SC.flex ? [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length }))
+    : [...new Set(REC.map(provDe))].filter(p => p !== 'Sin proveedor' && p !== 'Devoluciones').map(p => ({ p, n: pendientesDe(p).length })))
+    .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+  if (!provs.length) return '<div style="font-size:14px;font-weight:600;opacity:.75">' + (SC && SC.flex ? 'No hay Flex subidos para controlar' : 'Escaneá el primero') + '</div>';
   return '<div style="font-size:14px;font-weight:600;opacity:.75">Elegí el proveedor o escaneá el primero</div>' +
     '<div class="provs">' + provs.map(x => '<button data-prov="' + esc(x.p) + '"' + (x.n ? '' : ' class="cero"') + '>' + esc(x.p) + ' <b>' + x.n + '</b></button>').join('') + '</div>';
 }
@@ -610,6 +737,7 @@ async function scCodigo(raw) {
   if (SC.modo !== 'lector' && id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
   if (SC.nomP) { await SC.nomP; SC.nomP = null; }
+  if (SC.flex) return scCodigoFlex(id, ahora);
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
   const nom = NOMBRES[id] ? ' · ' + esc(NOMBRES[id]) : '';
   const porPdf = (i) => i in NOMBRES;               // solo se controla lo que vino por PDF (lo del local ya está acá)
@@ -655,6 +783,25 @@ $('#scFin').onclick = async () => {
   const fal = VJ.esp.filter(e => !VJ.ok[e.id]), n = VJ.esp.length - fal.length;
   if (!confirm('Control de ' + VJ.prov + '\n\nLlegaron ' + n + ' de ' + VJ.esp.length + (fal.length ? '\nFALTAN ' + fal.length : '\n✅ Llegaron todos') + (VJ.otros.length ? '\nTrajo además ' + VJ.otros.length : '') + '\n\n¿Cerrar el control? (queda guardado y se arma el reporte)')) return;
   const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
+  if (VJ.tipo === 'flex') {
+    try {
+      const t = Date.now(), okIds = Object.keys(VJ.ok), otros = VJ.otros.map(o => o.id);
+      await api('places/flex', { accion: 'ctl', ok: okIds.concat(otros), falta: fal.map(e => e.id) });
+      FLEX.forEach(f => { if (VJ.ok[f.id] || otros.includes(f.id)) { f.estado = 'ok'; f.tc = t; } else if (fal.some(e => e.id === f.id) && f.estado !== 'ok') { f.estado = 'falta'; f.tc = t; } });
+      ls.set('cen-flex', FLEX);
+      const recib = VJ.esp.filter(e => VJ.ok[e.id]);
+      const r = { flex: true, prov: VJ.prov, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
+        faltan: fal.map(e => ({ id: e.id, t: e.t, nom: nomFlex(e.id) })),
+        agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: nomFlex(o.id) })),
+        recibidos: recib.map(e => ({ id: e.id, nom: nomFlex(e.id) })),
+        cobro: cobroFlex(recib.map(e => e.id)) };
+      const h = ls.get('cen-ctl-hist', []); h.unshift(r); ls.set('cen-ctl-hist', h.slice(0, 40));
+      VJ = null; ls.set('cen-viaje', null);
+      cerrarScan(); verReporte(r);
+    } catch (e) { alert('No se pudo guardar el control: ' + e.message + '\nProbá de nuevo (lo escaneado sigue guardado en el celu).'); }
+    finally { btn.disabled = false; btn.textContent = '✅ Terminar control'; }
+    return;
+  }
   try {
     const t = Date.now(), enLista = VJ.otros.filter(o => o.prov);
     await api('places/ctl', {
@@ -683,9 +830,11 @@ const ML_VENTA_PDF = 'https://vendedores.mercadolibre.com.ar/ventas/omni/listado
 function repResumen(r) {
   const f = new Date(r.fin), cuando = f.getDate() + '/' + (f.getMonth() + 1) + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0');
   const n = r.faltan.length;
-  return (n ? '🔴 Control ' + r.prov + ' (' + cuando + '): llegaron ' + r.llegaron + ' de ' + r.total + ', faltaron ' + n + '. El detalle va en el PDF.'
-            : '✅ Control ' + r.prov + ' (' + cuando + '): llegaron los ' + r.total + ', todo bien controlado.') +
-    (r.agregados.length ? ' Trajo además ' + r.agregados.length + (r.agregados.length === 1 ? ' paquete' : ' paquetes') + ' de otro proveedor.' : '');
+  const tipo = r.flex ? 'Control Flex ' : 'Control ';
+  return (n ? '🔴 ' + tipo + r.prov + ' (' + cuando + '): llegaron ' + r.llegaron + ' de ' + r.total + ', faltaron ' + n + '. El detalle va en el PDF.'
+            : '✅ ' + tipo + r.prov + ' (' + cuando + '): llegaron los ' + r.total + ', todo bien controlado.') +
+    (r.agregados.length ? ' Trajo además ' + r.agregados.length + (r.agregados.length === 1 ? ' paquete' : ' paquetes') + ' de otro proveedor.' : '') +
+    (r.cobro && r.cobro.total ? ' Envíos: ' + plata(r.cobro.total) + '.' : '');
 }
 function repPdf(r, jsPDF) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -698,7 +847,7 @@ function repPdf(r, jsPDF) {
   const nueva = () => { pie(); doc.addPage(); pag++; y = M + 4; };
   // encabezado
   doc.setFillColor(13, 71, 161); doc.rect(0, 0, W, 28, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Control de pedido', M, 13);
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(r.flex ? 'Control de envios Flex' : 'Control de pedido', M, 13);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio(r.prov) + '  ·  ' + fecha, M, 21);
   // cajas
   const cajas = [['CARGADOS', r.total, [51, 65, 85], [241, 245, 249]], ['LLEGARON', r.llegaron, [22, 101, 52], [220, 252, 231]],
@@ -711,6 +860,14 @@ function repPdf(r, jsPDF) {
     doc.setFontSize(8.5); doc.text(t, x + cw / 2, 54, { align: 'center' });
   });
   y = 68;
+  if (r.cobro && (r.cobro.total || r.cobro.sinZona)) {      // Flex: lo que se cobra por los envíos que llegaron, por zona
+    doc.setFillColor(255, 247, 237); doc.roundedRect(M, 62, W - 2 * M, 16, 3, 3, 'F');
+    doc.setTextColor(154, 52, 18); doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.text(limpio('Envios a cobrar: ' + plata(r.cobro.total)), M + 4, 69);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    doc.text(limpio(cobroTxt(r.cobro) + (r.cobro.sinZona ? ' · ' + r.cobro.sinZona + ' sin zona' : '')), M + 4, 74.5);
+    y = 86;
+  }
   const lista = (titulo, col, items, extra) => {
     doc.setTextColor(...col); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(titulo, M, y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139); doc.text('Tocá el número para abrir la venta', W - M, y, { align: 'right' });
@@ -790,6 +947,7 @@ function verReporte(r) {
   modal('<div style="font-size:20px;font-weight:800">' + (fal.length ? '❌' : '✅') + ' ' + esc(r.prov) + ' — ' + (fal.length ? 'faltan ' + fal.length : 'llegaron todos') + '</div>' +
     '<div class="mut">' + fechaLarga(r.fin) + ' ' + hhmm(r.fin) + '</div>' +
     '<div class="kpis"><div class="kpi"><b>' + r.total + '</b><span>cargados</span></div><div class="kpi"><b style="color:var(--ok)">' + r.llegaron + '</b><span>llegaron</span></div><div class="kpi"><b style="color:' + (fal.length ? 'var(--mal)' : 'var(--ok)') + '">' + fal.length + '</b><span>faltan</span></div></div>' +
+    (r.cobro ? '<div style="margin-top:10px;background:#fff7ed;border-radius:12px;padding:10px 12px;color:#9a3412"><b>🛵 Envíos a cobrar: ' + plata(r.cobro.total) + '</b><div style="font-size:13px;margin-top:2px">' + esc(cobroTxt(r.cobro)) + (r.cobro.sinZona ? ' · ' + r.cobro.sinZona + ' sin zona' : '') + '</div></div>' : '') +
     (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:30vh">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
     (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:16vh">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
     '<div style="position:sticky;bottom:-20px;background:#fff;margin:0 -20px -20px;padding:8px 20px 20px;box-shadow:0 -6px 12px rgba(255,255,255,.95)">' +
@@ -798,7 +956,7 @@ function verReporte(r) {
     '<button class="big sec" id="repTxt" style="margin-top:8px">📋 Copiar resumen</button>' +
     '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button></div>', () => {});
   const msg = (t, c) => { const m = $('#repMsg'); if (m) { m.textContent = t; m.style.color = c || ''; } };
-  const arch = 'Control ' + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.pdf';
+  const arch = (r.flex ? 'Control Flex ' : 'Control ') + r.prov + ' ' + new Date(r.fin).toLocaleDateString('es-AR').replace(/\//g, '-') + '.pdf';
   const blobP = pdfDe(r);                         // se arma ya, así el toque en Mandar comparte al instante
   blobP.catch(() => {});
   $('#repShare').onclick = async (e) => {
@@ -1131,7 +1289,8 @@ $('#instalar').onclick = async () => { if (!pedidoInstalar) return; pedidoInstal
    Acá se crean, se les dan permisos y se les apaga el acceso. */
 const PV_URL = 'https://rafa0600.github.io/Proveedor/';
 const PERMS = [['pdf', '📄 Subir PDF', 'Sube el PDF de etiquetas y la PC con Places lo escanea (solo los Seller ID de abajo)'],
-  ['prueba', '🧪 Modo prueba', 'Su PDF va a la PC pero NO se escanea nada: solo muestra qué hubiera hecho']];
+  ['prueba', '🧪 Modo prueba', 'Su PDF va a la PC pero NO se escanea nada: solo muestra qué hubiera hecho'],
+  ['flex', '🛵 Subir PDF Flex', 'Sube sus etiquetas Flex (no van a la PC): quedan con zona y precio para controlarlas en Centro → Flex']];
 const remNorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const remsDe = (nombre) => (AJ.remitentes || {})[remNorm(nombre)] || [];
 const nombreDeRem = (id) => { for (const [n, l] of Object.entries(AJ.remitentes || {})) if (l.includes(id)) return n; return ''; };
@@ -1153,7 +1312,7 @@ function pintarAjustes(m) {
     (AJ.cuentas.length ? AJ.cuentas.map(a => '<div class="acc' + (a.activo ? '' : ' off') + '" data-u="' + esc(a.usuario) + '">' +
       '<div class="cab"><b>' + esc(a.usuario) + '</b><label class="sw" title="Acceso prendido / apagado"><input type="checkbox" data-a="activo"' + (a.activo ? ' checked' : '') + '><i></i></label></div>' +
       '<div>' + a.provs.map(p => '<span class="chip p">' + esc(p) + '</span>').join('') + '</div>' +
-      '<div><span class="chip">👁 Ver</span>' + PERMS.filter(([k]) => a.permisos[k]).map(([k, t]) => '<span class="chip">' + t + (k === 'pdf' ? ' (' + (a.remits || []).length + ' Seller ID)' : '') + '</span>').join('') + '</div>' +
+      '<div><span class="chip">👁 Ver</span>' + PERMS.filter(([k]) => a.permisos[k]).map(([k, t]) => '<span class="chip">' + t + (k === 'pdf' || k === 'flex' ? ' (' + (a.remits || []).length + ' Seller ID)' : '') + '</span>').join('') + '</div>' +
       '<div class="mut" style="margin-top:6px">' + (a.activo ? '🟢 Activo' : '🔴 Apagado') + ' · ' + haceAcc(a.ultimo) + '</div>' +
       '<div class="acts"><button class="btn" data-a="compartir">📤 Pasar acceso</button><button class="btn" data-a="editar">✏️ Editar</button>' +
       '<button class="btn" data-a="clave">🔑 Clave nueva</button><button class="btn rojo" data-a="borrar">🗑</button></div></div>').join('')
@@ -1215,10 +1374,10 @@ function formAcceso(m, a) {
   // Seller ID (remitente de la etiqueta) que puede subir en PDF
   const pintarRems = () => {
     const box = c.querySelector('#frm');
-    box.style.opacity = perm.pdf ? '' : '.5';   // siempre a la vista; gris si el PDF está apagado
+    box.style.opacity = (perm.pdf || perm.flex) ? '' : '.5';   // siempre a la vista; gris si el PDF está apagado
     const suyos = [...new Set([...sel].flatMap(remsDe))];
     const todos = [...new Set([...suyos, ...rems])];
-    box.innerHTML = '<div class="mut" style="margin-bottom:6px">' + (perm.pdf ? '' : '⚠ Prendé "Subir PDF" para que lo pueda usar. ') + 'Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
+    box.innerHTML = '<div class="mut" style="margin-bottom:6px">' + ((perm.pdf || perm.flex) ? '' : '⚠ Prendé "Subir PDF" o "Flex" para que lo pueda usar. ') + 'Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
       '<div class="pick" style="max-height:none">' + (todos.length ? todos.map(r => {
         const n = nombreDeRem(r);
         return '<span class="' + (rems.has(r) ? 'on' : '') + '" data-r="' + esc(r) + '">' + (rems.has(r) ? '✓ ' : '') + '#' + esc(r) + (n ? ' <small style="opacity:.75">' + esc(n) + '</small>' : '') + '</span>';
