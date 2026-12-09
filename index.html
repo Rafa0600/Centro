@@ -145,6 +145,10 @@
   #scan .vid.lector video { display:none; } #scan .vid.lector .lec { display:flex; }
   #scan .vid.lector .marco { left:8%; right:8%; top:12%; bottom:12%; box-shadow:none; }
   #scan .lec input { width:min(420px,90%); font:700 20px ui-monospace,monospace; text-align:center; padding:12px; border-radius:12px; border:2px solid #444; background:#1f2937; color:#fff; position:relative; z-index:1; }
+  #scan .provs { display:flex; flex-direction:row; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:8px; max-height:22vh; overflow:auto; }
+  #scan .provs button { width:auto; flex:0 0 auto; margin:0; border:0; border-radius:999px; padding:8px 12px; font:700 14px system-ui,sans-serif; background:#1e3a8a; color:#fff; }
+  #scan .provs button b { background:rgba(255,255,255,.2); border-radius:999px; padding:1px 7px; margin-left:4px; }
+  #scan .provs button.cero { background:#374151; color:#cbd5e1; }
   #scan .res { background:#111; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
   #scan .ult { border-radius:14px; padding:12px 14px; font-size:16px; line-height:1.3; background:#1f2937; min-height:64px; }
   #scan .ult.ok { background:#14532d; } #scan .ult.ya { background:#713f12; } #scan .ult.mal { background:#7f1d1d; }
@@ -460,7 +464,7 @@ function scOpciones(ds) {
 async function abrirScan() {
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
-  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [], lp: 0 }; SC.nomP = bajarNombres();
+  SC = { vivo: true, ultId: '', ultT: 0, n: 0, hist: [], lp: 0 }; SC.nomP = bajarNombres(); SC.nomP.then(() => { if (SC && !VJ) scTotal(); });
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (scModo() === 'lector') abrirLector(); else abrirCamara();
 }
@@ -560,8 +564,27 @@ function scMostrar(cl, html) {
   const mk = $('#scMarco'); mk.className = 'marco ' + cl;
   clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
 }
+// lo que hay que controlar de un proveedor = lo suyo que vino por PDF y todavía no está ✓ (los que faltaron antes siguen contando)
+function pendientesDe(prov) { return REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && (r.id in NOMBRES) && !(CTL[r.id] && CTL[r.id].e === 'ok')); }
+function nuevoViaje(prov) {
+  VJ = { prov, inicio: Date.now(), esp: pendientesDe(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+  guardarVj();
+}
+// sin control empezado: elegir el proveedor (alias) a mano, o escanear el primero
+function scElegir() {
+  const provs = [...new Set(REC.map(provDe))].filter(p => p !== 'Sin proveedor' && p !== 'Devoluciones')
+    .map(p => ({ p, n: pendientesDe(p).length })).sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+  return '<div style="font-size:14px;font-weight:600;opacity:.75">Elegí el proveedor o escaneá el primero</div>' +
+    '<div class="provs">' + provs.map(x => '<button data-prov="' + esc(x.p) + '"' + (x.n ? '' : ' class="cero"') + '>' + esc(x.p) + ' <b>' + x.n + '</b></button>').join('') + '</div>';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#scTot [data-prov]'); if (!b || VJ || !SC) return;
+  audio(); nuevoViaje(b.dataset.prov); scTotal();
+  scMostrar('', 'Controlando <b>' + esc(VJ.prov) + '</b>: ' + VJ.esp.length + ' para controlar. Escaneá.');
+  if (SC.modo === 'lector') $('#scIn').focus();
+});
 function scTotal() {
-  if (!VJ) { $('#scTot').innerHTML = '<div style="font-size:14px;font-weight:600;opacity:.75">Escaneá el primero: de ahí sale el proveedor</div>'; return; }
+  if (!VJ) { $('#scTot').innerHTML = scElegir(); return; }
   const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length;
   $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(VJ.prov) + '</div>✓ ' + n + ' de ' + tot + ' <small>· quedan ' + (tot - n) + '</small>' +
     (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro proveedor</small>' : '');
@@ -594,8 +617,7 @@ async function scCodigo(raw) {
   if (!VJ) {
     if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '') + '<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
     // primer paquete: de él sale el proveedor. Lo que hay que controlar = lo de ese proveedor que todavía no está ✓
-    VJ = { prov, inicio: ahora, esp: REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && porPdf(r.id) && !(CTL[r.id] && CTL[r.id].e === 'ok')).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
-    guardarVj();
+    nuevoViaje(prov);
   }
   const esp = VJ.esp.find(e => e.id === id);
   if (VJ.ok[id] || VJ.otros.some(o => o.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>↺ Ya lo escaneaste' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
@@ -626,7 +648,7 @@ async function bajarNombres() { try { const j = await api('places/nombres'); if 
 $('#scCan').onclick = () => {
   if (!VJ) { cerrarScan(); return; }
   if (!confirm('¿Cancelar el control de ' + VJ.prov + '?\nSe pierde lo escaneado (no se guardó nada todavía).')) return;
-  VJ = null; ls.set('cen-viaje', null); SC.hist = []; $('#scHist').innerHTML = ''; scTotal(); scMostrar('', 'Control cancelado. Escaneá para empezar otro.');
+  VJ = null; ls.set('cen-viaje', null); SC.hist = []; $('#scHist').innerHTML = ''; scTotal(); scMostrar('', 'Control cancelado. Elegí otro proveedor o escaneá.');
 };
 $('#scFin').onclick = async () => {
   if (!VJ) { cerrarScan(); return; }
