@@ -235,6 +235,9 @@
   #scan .flash.ok { background:#22c55e; animation:fl .6s ease-out; } #scan .flash.ya { background:#facc15; animation:fl .6s ease-out; } #scan .flash.mal { background:#ef4444; animation:fl .9s ease-out; }
   @keyframes fl { 0% { opacity:.75; } 100% { opacity:0; } }
   #scan .tot { font:800 26px system-ui,sans-serif; text-align:center; margin-bottom:8px; }
+  .retl { max-height:22vh; overflow:auto; margin-top:6px; text-align:left; font:600 14px system-ui; }
+  .retl div { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:8px; background:rgba(255,255,255,.08); margin-top:4px; }
+  .retl div b { font-family:ui-monospace,monospace; } .retl div a { margin-left:auto; color:#fca5a5; font-size:12px; }
   #scan .tot small { font-size:15px; font-weight:600; opacity:.8; }
   #scan .hist span.ok { background:#166534; } #scan .hist span.ya { background:#854d0e; } #scan .hist span.mal { background:#991b1b; }
 </style>
@@ -604,10 +607,12 @@ function pintarFlexLista() {
   } else {
     html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + (L.length ? resumenZonas(L) : '') +
       (L.length ? orden(L).map(fila).join('') : '<div class="vacio">El centro está en 0 ✓</div>') + '</div>' +
-      (L.length ? '<button class="btn" id="fxSal" style="width:100%;margin-top:4px;padding:10px">🚚 Se lo lleva un cadete · elegir paquetes</button>' : '');
+      (L.length ? '<button class="big" id="fxRet" style="margin-top:6px;background:#1e293b;color:#fff">🏍 Retira cadete · escanear lo que se lleva</button>' +
+        '<button class="btn" id="fxSal" style="width:100%;margin-top:6px;padding:10px">o elegir de la lista</button>' : '');
   }
   $('#recTandas').innerHTML = html;
   if ($('#fxSal')) $('#fxSal').onclick = verDespachar;
+  if ($('#fxRet')) $('#fxRet').onclick = () => abrirScan('retiro');
 }
 
 // cronología del paquete: subido → llegó → salió (lo que falta, en gris)
@@ -1321,11 +1326,13 @@ async function abrirScan(modoScan) {
   // Flex o Colecta: si hay un control a medias sigue ese; si no, lo elegido arriba (Colecta | Flex)
   SC.flex = VJ ? VJ.tipo === 'flex' : RMODO === 'flex';
   SC.alta = modoScan === 'alta'; if (SC.alta) SC.flex = true;
-  $('#scTit').textContent = SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
-  $('#scFin').textContent = SC.alta ? '✅ Listo' : '✅ Terminar control';
+  SC.ret = modoScan === 'retiro'; if (SC.ret) { SC.flex = true; SC.retL = []; SC.cad = null; }
+  $('#scTit').textContent = SC.ret ? 'Retira cadete' : SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
+  $('#scFin').textContent = SC.ret ? '✅ Confirmar retiro' : SC.alta ? '✅ Listo' : '✅ Terminar control';
   if (SC.flex) cargarFlex();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (scModo() === 'lector') abrirLector(); else abrirCamara();
+  if (SC.ret) setTimeout(() => { if (SC && SC.ret && !SC.cad) pedirCadete(); }, 150);
   if (SC.alta) { SC.cli = null; setTimeout(() => { if (SC && SC.alta && !SC.cli && $('#scZona').style.display !== 'flex') pedirCliente(); }, 150); }
 }
 function pararCamara() {
@@ -1338,7 +1345,7 @@ function abrirLector() {
   pararCamara(); SC.modo = 'lector';
   $('#scVidBox').classList.add('lector'); $('#scIco').textContent = '🔫';
   scOpciones(SC.ds); $('#scCam').value = '__lector';
-  scMostrar('', SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
+  scMostrar('', SC.ret ? (SC.cad ? 'Escaneá lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
   setTimeout(() => $('#scIn').focus(), 50);
 }
 async function abrirCamara() {
@@ -1358,7 +1365,7 @@ async function abrirCamara() {
     $('#scCam').value = st.getVideoTracks()[0].getSettings().deviceId || quiero;
     SC.det = await SC.det;
     if (SC.modo !== 'camara') return;
-    scMostrar('', SC.alta ? 'Apuntá al QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
+    scMostrar('', SC.ret ? (SC.cad ? 'Apuntá a lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Apuntá al QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
     scLoop();
   } catch (e) {
     if (!SC || SC.modo !== 'camara') return;
@@ -1447,6 +1454,13 @@ document.addEventListener('click', (e) => {
   if (SC.modo === 'lector') $('#scIn').focus();
 });
 function scTotal() {
+  if (SC && SC.ret) {
+    const E = SC.retL.map(id => FLEX.find(x => x.id === id)).filter(Boolean), tot = E.reduce((a, x) => a + costoFx(x), 0);
+    $('#scCnt').textContent = E.length;
+    $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🏍 ' + esc(SC.cad ? cadNom(SC.cad) : 'Elegí el cadete') + '</div>' + E.length + ' paquete' + (E.length === 1 ? '' : 's') + ' <small>· ' + plata(tot) + '</small>' +
+      (E.length ? '<div class="retl">' + E.map(x => '<div><b>' + nroFx(x) + '</b> ' + znChip(x.zona) + ' <span style="opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.dest || x.prov) + '</span><a href="#" data-rq="' + x.id + '">quitar</a></div>').join('') + '</div>' : '');
+    return;
+  }
   if (SC && SC.alta) { $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🔫 Flex sueltos</div>' + (SC.n || 0) + ' cargados <small>· ' + plata(SC.altaTot || 0) + '</small>'; return; }
   if (!VJ) { $('#scTot').innerHTML = scElegir(); return; }
   const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length;
@@ -1474,6 +1488,7 @@ async function scCodigo(raw) {
   if (SC.modo !== 'lector' && id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
   if (SC.nomP) { await SC.nomP; SC.nomP = null; }
+  if (SC.ret) return scCodigoRet(id);
   if (SC.alta) return scCodigoAlta(id, raw, ahora);
   if (SC.flex) return scCodigoFlex(id, ahora);
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
@@ -1511,12 +1526,61 @@ let VJ = ls.get('cen-viaje', null);
 const guardarVj = () => ls.set('cen-viaje', VJ);
 let NOMBRES = ls.get('cen-nombres', {});
 async function bajarNombres() { try { const j = await api('places/nombres'); if (j && j.lista) { NOMBRES = j.lista; ls.set('cen-nombres', NOMBRES); } } catch (_) {} }
+
+/* ---- 🏍 RETIRA CADETE: elegís el cadete una vez y escaneás lo que se lleva; recién al confirmar se le suma a su cuenta ---- */
+function pedirCadete() {
+  const act = CADETES.filter(c => c.activo !== false), box = $('#scZona');
+  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Más → 🏍 Cadete → 👥 Cadetes.'); return; }
+  box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">🏍 ¿Qué cadete retira?</div>' +
+    act.map(c => '<button data-pc="' + c.id + '" style="background:#1e293b;color:#fff;justify-content:center">🏍 ' + esc(c.nombre) + '</button>').join('') +
+    '<button data-pc="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
+  box.style.display = 'flex';
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-pc]'); if (!b) return;
+    box.style.display = 'none'; box.onclick = null;
+    if (!b.dataset.pc) { cerrarScan(); return; }
+    SC.cad = b.dataset.pc; scTotal(); audio();
+    scMostrar('', 'Escaneá lo que se lleva <b>' + esc(cadNom(SC.cad)) + '</b>. Al final: Confirmar retiro.');
+    if (SC.modo === 'lector') setTimeout(() => $('#scIn').focus(), 50);
+  };
+}
+function scCodigoRet(id) {
+  if (!SC.cad) { pedirCadete(); return; }
+  const x = FLEX.find(f => f.id === id), mal = (t) => { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + t); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); };
+  if (SC.retL.includes(id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya lo escaneaste'); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (!x) return mal('No está cargado en Flex');
+  if (x.sal) return mal('Ya salió con 🏍 ' + esc(cadNom(x.cad)) + ' (' + diaTxt(x.sal) + ')');
+  if (x.estado !== 'ok') return mal('No está en el centro (' + (x.estado === 'falta' ? 'no llegó' : 'por llegar') + ')');
+  SC.retL.push(id); scTotal();
+  scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + nroFx(x) + ' ' + znChip(x.zona) + ' ' + plata(costoFx(x)));
+  scHist(id, 'ok'); scFlash('ok'); vibrar(1); sonar(true);
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('#scTot [data-rq]'); if (!a || !SC || !SC.ret) return; e.preventDefault();
+  SC.retL = SC.retL.filter(id => id !== a.dataset.rq); scTotal();
+  if (SC.modo === 'lector') $('#scIn').focus();
+});
+async function confirmarRetiro() {
+  const n = SC.retL.length, nom = cadNom(SC.cad);
+  if (!n) { cerrarScan(); return; }
+  const tot = SC.retL.reduce((a, id) => a + costoFx(FLEX.find(x => x.id === id) || {}), 0);
+  if (!confirm('🏍 ¿' + nom + ' se lleva ' + n + ' paquete' + (n === 1 ? '' : 's') + ' (' + plata(tot) + ')?\n\nSe suman a su cuenta. Lo que no escaneaste sigue en el centro.')) return;
+  const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
+  try {
+    const r = await api('places/flex', { accion: 'salida', ids: SC.retL, cad: SC.cad });
+    CAD.c = SC.cad; CAD.cargoLiqs = false;
+    cerrarScan(); await cargarFlex(); alert('🏍 Listo: ' + nom + ' se llevó ' + r.n + ' · ' + plata(tot));
+  } catch (e) { alert('No se pudo guardar: ' + e.message + '\nProbá de nuevo (lo escaneado sigue en pantalla).'); }
+  finally { btn.disabled = false; btn.textContent = '✅ Confirmar retiro'; }
+}
 $('#scCan').onclick = () => {
+  if (SC && SC.ret) { if (!SC.retL.length || confirm('¿Cancelar el retiro? No se guarda nada.')) cerrarScan(); return; }
   if (!VJ || (SC && SC.alta)) { cerrarScan(); return; }
   if (!confirm('¿Cancelar el control de ' + VJ.prov + '?\nSe pierde lo escaneado (no se guardó nada todavía).')) return;
   VJ = null; ls.set('cen-viaje', null); SC.hist = []; $('#scHist').innerHTML = ''; scTotal(); scMostrar('', 'Control cancelado. Elegí otro proveedor o escaneá.');
 };
 $('#scFin').onclick = async () => {
+  if (SC && SC.ret) return confirmarRetiro();
   if (SC && SC.alta) { const n = SC.n, tot = SC.altaTot || 0; cerrarScan(); if (n) alert('🔫 Flex sueltos: ' + n + ' cargados · ' + plata(tot)); return; }
   if (!VJ) { cerrarScan(); return; }
   const fal = VJ.esp.filter(e => !VJ.ok[e.id]), n = VJ.esp.length - fal.length;
