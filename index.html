@@ -116,6 +116,12 @@
   .rango { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .rango button { flex:1; border:2px solid #cbd5e1; background:#fff; border-radius:10px; padding:7px 4px; font:700 12px system-ui; cursor:pointer; }
   .rango button.on { background:#1e293b; color:#fff; border-color:#1e293b; }
+  .dsz, .dsr { display:flex; gap:10px; align-items:center; padding:9px 2px; border-bottom:1px solid var(--bd); cursor:pointer; }
+  .dsz { background:#f8fafc; font-weight:700; position:sticky; top:0; z-index:1; }
+  .dsz input, .dsr input { width:22px; height:22px; flex:0 0 auto; }
+  .cadc { background:#f8fafc; border:1px solid var(--bd); border-radius:12px; padding:10px; margin-top:8px; }
+  .cadc .acts2 { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .cadc .acts2 button { border:1px solid #cbd5e1; background:#fff; border-radius:10px; padding:7px 10px; font:700 13px system-ui; cursor:pointer; }
   .fxb button { border:0; border-radius:10px; padding:8px 2px; font:700 12px system-ui,sans-serif; background:#f1f5f9; color:#0f172a; cursor:pointer; }
   .fxb button span { display:block; font-size:20px; }
   .tar { width:100%; border-collapse:collapse; margin-top:8px; }
@@ -489,7 +495,8 @@ $('#recTandas').onclick = (e) => {
 /* ---------- 🛵 FLEX de los proveedores (suben el PDF en su app; acá se controlan cuando los traen) ---------- */
 let RMODO = ls.get('cen-rmodo', 'colecta');                // "En el centro": Colecta (por defecto) | Flex
 let FLEX = ls.get('cen-flex', []), FLEX_P = ls.get('cen-flex-p', { caba: 5500, c1: 5700, c2: 5900, c3: 9500 });
-let FLEX_T = ls.get('cen-flex-t', null), FLEX_CLI = ls.get('cen-flex-cli', {}), FLEX_CU = ls.get('cen-flex-cu', []);
+let FLEX_T = ls.get('cen-flex-t', null), FLEX_CLI = ls.get('cen-flex-cli', {}), FLEX_CU = ls.get('cen-flex-cu', []), CADETES = ls.get('cen-cadetes', []);
+const cadNom = (id) => (CADETES.find(c => c.id === id) || {}).nombre || (id ? 'cadete' : 'sin cadete');
 const TARIFA = { may: 'Mayorista', min: 'Minorista' };
 // precio de venta de un envío: el que quedó fijo al llegar o, si todavía no llegó, el de la tarifa de su cliente
 function costoFx(x) {
@@ -519,7 +526,7 @@ async function cargarFlex() {
   try {
     const j = await api('places/flex');
     FLEX = j.lista || []; FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
-    FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; FLEX_CU = j.cuentas || [];
+    FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
     ls.set('cen-flex', FLEX); ls.set('cen-flex-p', FLEX_P); ls.set('cen-flex-t', FLEX_T); ls.set('cen-flex-cli', FLEX_CLI); ls.set('cen-flex-cu', FLEX_CU);
     if (tab === 'cen' && RMODO === 'flex') pintarFlex();
   } catch (e) { if (tab === 'cen' && RMODO === 'flex') $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
@@ -590,17 +597,17 @@ function pintarFlexLista() {
     html = '<div class="card"><div class="diab"><button data-dia="' + (D[i - 1] || '') + '"' + (i > 0 ? '' : ' disabled') + '>◀</button><div><b>' + diaLindo(diaSal()) + '</b><small>' + L.length + ' paquetes despachados · ' + suma(L) + '</small></div>' +
       '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>' + resumenZonas(L);
     const T = {}; L.forEach(x => { (T[x.sal] = T[x.sal] || []).push(x); });
-    html += (L.length ? Object.keys(T).sort((a, b) => b - a).map(t => '<div class="sub" style="display:flex;gap:6px"><span style="flex:1">🚚 ' + hhmm(+t) + ' · ' + T[t].length + '</span><a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + orden(T[t]).map(fila).join('')).join('')
+    html += (L.length ? Object.keys(T).sort((a, b) => b - a).map(t => '<div class="sub" style="display:flex;gap:6px"><span style="flex:1;text-transform:none">🚚 ' + hhmm(+t) + ' · 🏍 ' + esc(cadNom(T[t][0].cad)) + ' · ' + T[t].length + '</span><a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + orden(T[t]).map(fila).join('')).join('')
       : '<div class="vacio">No hay despachos.</div>') + '</div>';
   } else if (est === 'pend') {
     html = '<div class="card"><div class="sub" style="margin-top:0">⏳ Por llegar · ' + L.length + '</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">No falta llegar nada.</div>') + '</div>';
   } else {
     html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + (L.length ? resumenZonas(L) : '') +
       (L.length ? orden(L).map(fila).join('') : '<div class="vacio">El centro está en 0 ✓</div>') + '</div>' +
-      (L.length ? '<button class="btn" id="fxSal" style="width:100%;margin-top:4px;padding:10px">🚚 Despachar al cadete ' + (recFiltro ? 'lo de ' + esc(recFiltro) + ' ' : 'todo ') + '(' + L.length + ') · dejar en 0</button>' : '');
+      (L.length ? '<button class="btn" id="fxSal" style="width:100%;margin-top:4px;padding:10px">🚚 Se lo lleva un cadete · elegir paquetes</button>' : '');
   }
   $('#recTandas').innerHTML = html;
-  if ($('#fxSal')) $('#fxSal').onclick = salioTodo;
+  if ($('#fxSal')) $('#fxSal').onclick = verDespachar;
 }
 
 // cronología del paquete: subido → llegó → salió (lo que falta, en gris)
@@ -658,30 +665,31 @@ function verReset() {
 }
 // 📱 acceso del cadete a su página (ve sus paquetes por día/zona y lo que se le debe; nunca precios de venta)
 const CADETE_URL = 'https://rafa0600.github.io/Cadete/';
-async function verCadeteApp() {
+async function verCadetes() {
   modal('<div class="vacio">Cargando…</div>', () => {});
-  let c = null; try { c = (await api('places/flex', { accion: 'cadeteCuenta', ver: true })).cuenta; } catch (e) {}
+  let L; try { L = (await api('places/flex', { accion: 'cadetes' })).cadetes || []; } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  CADETES = L.map(c => ({ id: c.id, nombre: c.nombre || c.usuario, activo: c.activo })); ls.set('cen-cadetes', CADETES);
   const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
-  modal('<div style="font-size:20px;font-weight:800">📱 App del cadete</div><div class="mut">Ve sus paquetes por día y zona, y lo que le debés. No ve lo que cobrás vos.</div>' +
-    '<input id="caN" placeholder="Nombre (ej: Juan)" value="' + esc(c ? c.nombre : '') + '" style="' + inp + 'margin-top:12px">' +
-    '<input id="caU" placeholder="Usuario (ej: juan)" autocapitalize="none" value="' + esc(c ? c.usuario : '') + '" style="' + inp + '">' +
-    (c ? '<div style="margin-top:10px;background:#f1f5f9;border-radius:12px;padding:12px;font-size:15px">🔗 <b>' + CADETE_URL + '</b><br>👤 <b>' + esc(c.usuario) + '</b><br>🔑 <b style="font-family:ui-monospace,monospace">' + esc(c.clave) + '</b>' + (c.activo ? '' : '<br><b style="color:var(--mal)">Desactivado</b>') + '</div>' +
-      '<button class="big" id="caMan" style="margin-top:8px;background:#25d366;color:#fff">📤 Mandarle el acceso</button>' : '') +
-    '<button class="big ok" id="caOk" style="margin-top:8px">' + (c ? 'Guardar' : 'Crear acceso') + '</button>' +
-    (c ? '<button class="big sec" id="caNc" style="margin-top:8px">🔑 Clave nueva (la vieja deja de andar)</button><button class="big sec" id="caAc" style="margin-top:8px">' + (c.activo ? '⛔ Desactivar' : '✓ Activar') + '</button>' : '') +
-    '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
-  const guardar = async (extra) => {
-    const u = $('#caU').value.trim(); if (!u) return alert('Poné un usuario.');
-    try { await api('places/flex', Object.assign({ accion: 'cadeteCuenta', usuario: u, nombre: $('#caN').value.trim() || u, activo: c ? c.activo : true }, extra || {})); verCadeteApp(); } catch (er) { alert('No se pudo: ' + er.message); }
-  };
-  $('#caOk').onclick = (e) => { e.stopPropagation(); guardar(); };
-  if ($('#caNc')) $('#caNc').onclick = (e) => { e.stopPropagation(); if (confirm('¿Generar clave nueva? La anterior deja de funcionar.')) guardar({ nuevaClave: true }); };
-  if ($('#caAc')) $('#caAc').onclick = (e) => { e.stopPropagation(); guardar({ activo: !c.activo }); };
-  if ($('#caMan')) $('#caMan').onclick = async (e) => {
-    e.stopPropagation();
-    const t = 'Tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
+  modal('<div style="font-size:20px;font-weight:800">🏍 Cadetes</div><div class="mut">Cada uno entra a su app (' + CADETE_URL.replace('https://', '') + ') con su usuario y clave, y ve solo lo que se llevó él.</div>' +
+    L.map(c => '<div class="cadc"><b style="font-size:17px">🏍 ' + esc(c.nombre) + '</b>' + (c.activo ? '' : ' <b style="color:var(--mal)">· desactivado</b>') +
+      '<div style="margin-top:4px">👤 <b>' + esc(c.usuario) + '</b> · 🔑 <b style="font-family:ui-monospace,monospace">' + esc(c.clave) + '</b></div>' +
+      '<div class="acts2"><button data-cm="' + c.id + '">📤 Pasar acceso</button><button data-cn="' + c.id + '">🔑 Clave nueva</button><button data-ca="' + c.id + '">' + (c.activo ? '⛔ Desactivar' : '✓ Activar') + '</button><button data-cb="' + c.id + '" style="color:var(--mal)">🗑</button></div></div>').join('') +
+    '<div class="sub" style="margin-top:14px">➕ Nuevo cadete</div>' +
+    '<input id="caN" placeholder="Nombre (ej: Gonzalo)" style="' + inp + '"><input id="caU" placeholder="Usuario para la app (ej: gonzalo)" autocapitalize="none" style="' + inp + '">' +
+    '<button class="big ok" id="caOk" style="margin-top:8px">Agregar cadete</button>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => cargarFlex());
+  const op = async (b, msg) => { if (msg && !confirm(msg)) return; try { await api('places/flex', Object.assign({ accion: 'cadetes' }, b)); verCadetes(); } catch (er) { alert('No se pudo: ' + er.message); } };
+  const de = (id) => L.find(x => x.id === id);
+  $('#caN').oninput = () => { if (!$('#caU').dataset.toc) $('#caU').value = sinAcento($('#caN').value).trim().split(/\s+/)[0] || ''; };
+  $('#caU').oninput = () => { $('#caU').dataset.toc = '1'; };
+  $('#caOk').onclick = () => { const n = $('#caN').value.trim(), u = $('#caU').value.trim(); if (!n || !u) return alert('Poné nombre y usuario.'); op({ op: 'guardar', nombre: n, usuario: u }); };
+  document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { const c = de(b.dataset.cn); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, nuevaClave: true }, '¿Clave nueva para ' + c.nombre + '? La anterior deja de andar.'); });
+  document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const c = de(b.dataset.ca); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, activo: !c.activo }); });
+  document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { const c = de(b.dataset.cb); op({ op: 'borrar', id: c.id }, '¿Borrar a ' + c.nombre + '? Lo que ya se llevó queda guardado.'); });
+  document.querySelectorAll('[data-cm]').forEach(b => b.onclick = async () => {
+    const c = de(b.dataset.cm), t = 'Tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
     try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); alert('Copiado ✓'); } } catch (_) {}
-  };
+  });
 }
 // tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
 $('#recTandas').addEventListener('click', (e) => {
@@ -709,13 +717,50 @@ function verMasFlex() {
     ({ ctas: verCuentas, cad: () => verCadete(), gan: verGanancias, cli: verClientes, pdf: elegirFlexPdf, tar: verTarifas, reps: verReportes, reset: verReset })[x.dataset.mas]();
   });
 }
-// 🚚 se fue todo con el cadete: lo que estaba en el centro queda en 0 (sigue en el sistema para cuentas y ganancias)
-async function salioTodo() {
-  const L = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro));
+// 🚚 un cadete se lleva los paquetes que marcás (el resto sigue en el centro). Recién ahí se le suman a su cuenta.
+let DSP_CAD = ls.get('cen-cad-ult', '');
+function verDespachar() {
+  const ZO = ['caba', 'c1', 'c2', 'c3', ''];
+  const L = FLEX.filter(x => enCentroFx(x) && (!recFiltro || x.prov === recFiltro)).sort((a, b) => ZO.indexOf(a.zona || '') - ZO.indexOf(b.zona || '') || (a.nro || 0) - (b.nro || 0));
   if (!L.length) return;
-  if (!confirm('🚚 ¿Salieron los ' + L.length + ' envíos que están en el centro' + (recFiltro ? ' de ' + recFiltro : '') + '?\n\nQuedan en 0 en el centro (siguen guardados para cuentas y ganancias).')) return;
-  try { const r = await api('places/flex', { accion: 'salida', prov: recFiltro || '' }); await cargarFlex(); alert('🚚 Listo: salieron ' + r.n + ' envíos.'); }
-  catch (e) { alert('No se pudo: ' + e.message); }
+  const act = CADETES.filter(c => c.activo !== false);
+  if (!act.length) {
+    modal('<div style="font-size:20px;font-weight:800">🚚 Despachar</div><div style="margin:8px 0">Primero cargá el cadete (nombre, y si querés su usuario para la app).</div><button class="big ok" id="dsNew">➕ Cargar cadete</button><button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+    $('#dsNew').onclick = () => verCadetes(); return;
+  }
+  if (!act.some(c => c.id === DSP_CAD)) DSP_CAD = act[0].id;
+  const grupos = ZO.filter(z => L.some(x => (x.zona || '') === z));
+  modal('<div style="font-size:20px;font-weight:800">🚚 ¿Qué se lleva?</div><div class="mut">Marcá los paquetes que se lleva. Los demás siguen en el centro.</div>' +
+    '<div class="rango">' + act.map(c => '<button data-dc="' + c.id + '"' + (c.id === DSP_CAD ? ' class="on"' : '') + ' style="font-size:14px">🏍 ' + esc(c.nombre) + '</button>').join('') + '</div>' +
+    '<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" id="dsTodo" style="flex:1">☑ Todos (' + L.length + ')</button><button class="btn" id="dsNada" style="flex:1">☐ Ninguno</button></div>' +
+    '<div class="lista-m" style="max-height:46vh;margin-top:8px">' + grupos.map(z => { const G = L.filter(x => (x.zona || '') === z);
+      return '<label class="dsz"><input type="checkbox" data-dz="' + z + '">' + znChip(z) + ' <span>' + G.length + ' · todos de la zona</span></label>' +
+        G.map(x => '<label class="dsr"><input type="checkbox" data-ds="' + x.id + '" data-dsz="' + z + '"><span style="flex:1;min-width:0"><b style="font-family:ui-monospace,monospace">' + nroFx(x) + '</b> · ' + esc(x.prov) +
+          '<div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([x.dest, x.barrio || x.loc || x.partido].filter(Boolean).join(' · ')) + '</div></span><b>' + plata(costoFx(x)) + '</b></label>').join(''); }).join('') + '</div>' +
+    '<button class="big ok" id="dsOk" style="margin-top:10px" disabled>Marcá los paquetes</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => {});
+  const cks = () => [...document.querySelectorAll('[data-ds]')];
+  const elegidos = () => cks().filter(c => c.checked).map(c => FLEX.find(x => x.id === c.dataset.ds)).filter(Boolean);
+  const nom = () => (act.find(c => c.id === DSP_CAD) || {}).nombre || 'el cadete';
+  const upd = () => {
+    const S = elegidos(), tot = S.reduce((a, x) => a + costoFx(x), 0);
+    $('#dsOk').disabled = !S.length; $('#dsOk').textContent = S.length ? '🚚 ' + nom() + ' se lleva ' + S.length + ' · ' + plata(tot) : 'Marcá los paquetes';
+    document.querySelectorAll('[data-dz]').forEach(z => { const g = cks().filter(c => c.dataset.dsz === z.dataset.dz); z.checked = g.every(c => c.checked); z.indeterminate = !z.checked && g.some(c => c.checked); });
+  };
+  cks().forEach(c => c.onchange = upd);
+  document.querySelectorAll('[data-dz]').forEach(z => z.onchange = () => { cks().filter(c => c.dataset.dsz === z.dataset.dz).forEach(c => { c.checked = z.checked; }); upd(); });
+  $('#dsTodo').onclick = () => { cks().forEach(c => { c.checked = true; }); upd(); };
+  $('#dsNada').onclick = () => { cks().forEach(c => { c.checked = false; }); upd(); };
+  document.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => { DSP_CAD = b.dataset.dc; ls.set('cen-cad-ult', DSP_CAD); document.querySelectorAll('[data-dc]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
+  $('#dsOk').onclick = async () => {
+    const S = elegidos(); if (!S.length) return;
+    const tot = S.reduce((a, x) => a + costoFx(x), 0);
+    if (!confirm('🚚 ¿' + nom() + ' se lleva ' + S.length + ' paquete' + (S.length === 1 ? '' : 's') + ' (' + plata(tot) + ')?\n\nSe suman a su cuenta. Los demás siguen en el centro.')) return;
+    $('#dsOk').disabled = true; $('#dsOk').textContent = 'Guardando…';
+    try {
+      const r = await api('places/flex', { accion: 'salida', ids: S.map(x => x.id), cad: DSP_CAD }); CAD.c = DSP_CAD; CAD.cargoLiqs = false;
+      $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); alert('🚚 Listo: ' + nom() + ' se llevó ' + r.n + '.');
+    } catch (e) { alert('No se pudo: ' + e.message); upd(); }
+  };
 }
 $('#recTandas').addEventListener('click', async (e) => {
   const a = e.target.closest('[data-dsal]'); if (!a) return; e.preventDefault();
@@ -773,38 +818,45 @@ function rangoCadete(k, liqs) {
   const ult = (liqs || []).reduce((a, x) => Math.max(a, x.hasta || 0), 0);
   return [ult, Date.now() + 1];                                  // desde el último pago
 }
-let CAD = { k: 'pend', liqs: [] };
+let CAD = { k: 'pend', liqs: [], c: ls.get('cen-cad-ult', '') };
 async function verCadete(k, desde, hasta) {
   CAD.k = k || CAD.k || 'pend';
+  if (!CADETES.length) {
+    modal('<div style="font-size:20px;font-weight:800">🏍 Cadetes</div><div style="margin:8px 0">Todavía no cargaste ningún cadete.</div><button class="big ok" id="cdNew">➕ Cargar cadete</button><button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+    $('#cdNew').onclick = () => verCadetes(); return;
+  }
+  if (!CADETES.some(c => c.id === CAD.c)) { CAD.c = CADETES[0].id; CAD.cargoLiqs = false; }
   modal('<div class="vacio">Cargando envíos del cadete…</div>', () => {});
   let d, h, j;
   try {
-    if (CAD.k === 'pend' && !CAD.cargoLiqs) { const j0 = await api('places/flex?cad=0,1'); CAD.liqs = j0.liqs || []; CAD.cargoLiqs = true; }
+    if (CAD.k === 'pend' && !CAD.cargoLiqs) { const j0 = await api('places/flex?cad=0,1&c=' + CAD.c); CAD.liqs = j0.liqs || []; CAD.cargoLiqs = true; }
     [d, h] = CAD.k === 'otro' ? [desde, hasta] : rangoCadete(CAD.k, CAD.liqs);
-    j = await api('places/flex?cad=' + d + ',' + h); CAD.liqs = j.liqs || []; CAD.cargoLiqs = true;
+    j = await api('places/flex?cad=' + d + ',' + h + '&c=' + CAD.c); CAD.liqs = j.liqs || []; CAD.cargoLiqs = true;
   } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const T = j.tarifas || FLEX_T || {}, E = j.envios.map(x => Object.assign(x, { c: x.costo != null ? x.costo : ((T[x.zona] || {}).costo || 0) }));
   const Z = {}; E.forEach(x => { const z = Z[x.zona || ''] = Z[x.zona || ''] || { n: 0, m: 0, u: x.c }; z.n++; z.m += x.c; });
   const total = E.reduce((a, x) => a + x.c, 0);
   const fechaTxt = (t) => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' });
   const per = (d ? fechaTxt(d) : 'el principio') + ' al ' + fechaTxt(Math.min(h, Date.now()));
-  const r = { desde: d, hasta: Math.min(h, Date.now()), per, envios: E, zonas: Z, total };
+  const r = { desde: d, hasta: Math.min(h, Date.now()), per, envios: E, zonas: Z, total, nombre: cadNom(CAD.c) };
   CAD.r = r;
   const hoyISO = diaAR(Date.now());
-  modal('<div style="font-size:20px;font-weight:800">🏍 Cadete · liquidación</div>' +
+  modal('<div style="font-size:20px;font-weight:800">🏍 ' + esc(cadNom(CAD.c)) + ' · lo que se llevó</div>' +
+    (CADETES.length > 1 ? '<div class="rango">' + CADETES.map(c => '<button data-cc="' + c.id + '"' + (c.id === CAD.c ? ' class="on"' : '') + ' style="font-size:14px">🏍 ' + esc(c.nombre) + '</button>').join('') + '</div>' : '') +
     '<div class="rango">' + [['pend', 'Sin pagar'], ['hoy', 'Hoy'], ['semana', 'Esta semana'], ['pasada', 'Semana pasada'], ['otro', 'Fechas…']].map(([kk, t]) => '<button data-cr="' + kk + '"' + (CAD.k === kk ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>' +
     (CAD.k === 'otro' ? '<div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input type="date" id="cdD" value="' + (d ? diaAR(d) : hoyISO) + '" style="flex:1;padding:8px"><span>al</span><input type="date" id="cdH" value="' + diaAR(Math.min(h, Date.now())) + '" style="flex:1;padding:8px"><button class="btn" id="cdVer">Ver</button></div>' : '') +
     '<div style="margin:10px 0;background:#fff7ed;border-radius:12px;padding:12px;text-align:center"><div class="mut">Del ' + per + ' · ' + E.length + ' envíos</div><b style="font-size:30px;color:#9a3412">' + plata(total) + '</b><div class="mut">a pagarle al cadete</div></div>' +
     '<table class="gtab"><tr><th>Zona</th><th>Envíos</th><th>Precio</th><th>Subtotal</th></tr>' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => Z[z]).map(z => '<tr><td>' + znChip(z) + '</td><td>' + Z[z].n + '</td><td>' + plata(Z[z].u) + '</td><td><b>' + plata(Z[z].m) + '</b></td></tr>').join('') +
       '<tr><th>Total</th><th>' + E.length + '</th><th></th><th>' + plata(total) + '</th></tr></table>' +
     '<div class="sub" style="margin-top:10px">Detalle</div><div class="lista-m" style="max-height:24vh">' + (E.length ? E.map(x => '<div class="mov"><div style="flex:1"><span style="font:600 13px ui-monospace,monospace">' + numLindo(x.id) + '</span> ' + znChip(x.zona) +
-      '<div class="mut">' + fechaTxt(x.tc) + ' · ' + esc([x.dest, x.barrio || x.partido || x.loc].filter(Boolean).join(' · ') || x.prov) + '</div></div><b>' + plata(x.c) + '</b></div>').join('') : '<div class="vacio">No hay envíos en ese período.</div>') + '</div>' +
+      '<div class="mut">' + fechaTxt(x.sal || x.tc) + ' · ' + esc([x.dest, x.barrio || x.partido || x.loc].filter(Boolean).join(' · ') || x.prov) + '</div></div><b>' + plata(x.c) + '</b></div>').join('') : '<div class="vacio">No hay envíos en ese período.</div>') + '</div>' +
     (E.length ? '<button class="big ok" id="cdPdf" style="margin-top:10px">📤 Mandar hoja al cadete (PDF)</button>' +
       '<button class="big" id="cdPag" style="margin-top:8px;background:#e65100;color:#fff">✅ Marcar como pagado ' + plata(total) + '</button>' : '') +
     (CAD.liqs.length ? '<div class="sub" style="margin-top:12px">Pagos al cadete</div>' + CAD.liqs.slice().reverse().slice(0, 8).map(x => '<div class="mov"><div style="flex:1">💵 ' + fechaTxt(x.desde || x.t) + ' al ' + fechaTxt(x.hasta) + ' · ' + x.n + ' envíos<div class="mut">pagado ' + diaTxt(x.t) + '</div></div><b>' + plata(x.monto) + '</b> <a href="#" data-lb="' + x.t + '" style="color:var(--mal);font-size:12px;margin-left:6px">borrar</a></div>').join('') : '') +
-    '<button class="big sec" id="cdApp" style="margin-top:10px">📱 App del cadete (su usuario y clave)</button>' +
+    '<button class="big sec" id="cdApp" style="margin-top:10px">👥 Cadetes y su app (usuario y clave)</button>' +
     '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
-  $('#cdApp').onclick = (e) => { e.stopPropagation(); verCadeteApp(); };
+  $('#cdApp').onclick = (e) => { e.stopPropagation(); verCadetes(); };
+  document.querySelectorAll('[data-cc]').forEach(b => b.onclick = (e) => { e.stopPropagation(); CAD.c = b.dataset.cc; ls.set('cen-cad-ult', CAD.c); CAD.cargoLiqs = false; verCadete('pend'); });
   document.querySelectorAll('[data-cr]').forEach(b => b.onclick = (e) => { e.stopPropagation(); if (b.dataset.cr === 'otro') verCadete('otro', d, h); else verCadete(b.dataset.cr); });
   if ($('#cdVer')) $('#cdVer').onclick = (e) => { e.stopPropagation(); const a = new Date($('#cdD').value + 'T00:00:00').getTime(), b = new Date($('#cdH').value + 'T00:00:00').getTime() + DIA_MS; verCadete('otro', a, b); };
   if ($('#cdPdf')) $('#cdPdf').onclick = async (e) => {
@@ -820,11 +872,11 @@ async function verCadete(k, desde, hasta) {
   if ($('#cdPag')) $('#cdPag').onclick = async (e) => {
     e.stopPropagation();
     if (!confirm('¿Marcar como pagado al cadete ' + plata(total) + ' (' + E.length + ' envíos del ' + per + ')?')) return;
-    try { const k2 = await api('places/flex', { accion: 'cadetePago', desde: d, hasta: r.hasta, monto: total, n: E.length }); CAD.liqs = k2.liqs; verCadete('pend'); } catch (er) { alert('No se pudo: ' + er.message); }
+    try { const k2 = await api('places/flex', { accion: 'cadetePago', desde: d, hasta: r.hasta, monto: total, n: E.length, cad: CAD.c }); CAD.liqs = k2.liqs; verCadete('pend'); } catch (er) { alert('No se pudo: ' + er.message); }
   };
   document.querySelectorAll('[data-lb]').forEach(a => a.onclick = async (e) => {
     e.preventDefault(); e.stopPropagation(); if (!confirm('¿Borrar este pago al cadete?')) return;
-    try { const k2 = await api('places/flex', { accion: 'cadetePago', borrar: +a.dataset.lb }); CAD.liqs = k2.liqs; verCadete(CAD.k); } catch (er) { alert('No se pudo: ' + er.message); }
+    try { const k2 = await api('places/flex', { accion: 'cadetePago', borrar: +a.dataset.lb, cad: CAD.c }); CAD.liqs = k2.liqs; verCadete(CAD.k); } catch (er) { alert('No se pudo: ' + er.message); }
   });
 }
 function cadetePdf(r, jsPDF) {
@@ -835,7 +887,7 @@ function cadetePdf(r, jsPDF) {
   let y, pag = 1;
   const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Mikra · Centro de envio · pagina ' + pag, M, H - 8); };
   doc.setFillColor(194, 65, 12); doc.rect(0, 0, W, 28, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Envios Flex - Cadete', M, 13);
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(limpio('Envios Flex - ' + (r.nombre || 'Cadete')), M, 13);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio('Del ' + r.per + '  ·  ' + r.envios.length + ' envios'), M, 21);
   doc.setFillColor(255, 247, 237); doc.roundedRect(M, 34, W - 2 * M, 20, 3, 3, 'F');
   doc.setTextColor(154, 52, 18); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('TOTAL A PAGAR', M + 5, 42);
@@ -1079,45 +1131,85 @@ function aliasGuardar(a) {
   a = String(a || '').trim(); if (!a) return;
   ls.set('cen-alias-hist', [a].concat(ls.get('cen-alias-hist', []).filter(x => sinAcento(x) !== sinAcento(a))).slice(0, 60));
 }
+// a quién se le cobra: clientes con cuenta + sueltos ya usados
+function clientesSug() {
+  const out = [], vis = new Set();
+  const add = (id, n) => { n = String(n || '').trim(); const k = sinAcento(n); if (n && !vis.has(k)) { vis.add(k); out.push({ id, nombre: n }); } };
+  FLEX_CU.forEach(c => add(/^(s\d+$|@)/.test(c.cliente) ? '' : c.cliente, nombreCli(c)));
+  aliasHist().forEach(a => add('', a));
+  return out;
+}
+function pedirCliente() {
+  return new Promise(res => {
+    const box = $('#scZona'), S = clientesSug();
+    box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">👤 ¿De qué cliente son?<br><small style="font:500 14px system-ui;opacity:.75">Primero el cliente, después escaneás los paquetes</small></div>' +
+      '<input id="zCli" placeholder="Nombre del cliente" autocomplete="off" value="' + esc(SC.cli ? SC.cli.nombre : '') + '" style="padding:16px;border:0;border-radius:14px;font:700 20px system-ui;text-align:center"><div id="zSug"></div>' +
+      '<button id="zCliOk" style="background:#16a34a;color:#fff;justify-content:center">Listo, a escanear</button><button id="zCliNo" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
+    box.style.display = 'flex';
+    const sug = () => {
+      const q = sinAcento($('#zCli').value.trim());
+      const L = q ? S.filter(a => sinAcento(a.nombre).startsWith(q)).concat(S.filter(a => !sinAcento(a.nombre).startsWith(q) && sinAcento(a.nombre).includes(q))) : S;
+      $('#zSug').innerHTML = L.filter(a => sinAcento(a.nombre) !== q).slice(0, 8).map(a => '<span data-cs="' + esc(a.nombre) + '">' + (a.id ? '🏪 ' : '') + esc(a.nombre) + '</span>').join('');
+    };
+    const fin = (ok) => {
+      if (ok) {
+        const n = $('#zCli').value.trim();
+        if (!n) { $('#zCli').style.outline = '4px solid #ef4444'; $('#zCli').placeholder = '⚠ Poné el nombre del cliente'; $('#zCli').focus(); return; }
+        const m = S.find(a => sinAcento(a.nombre) === sinAcento(n));
+        SC.cli = { id: m ? m.id : '', nombre: m ? m.nombre : n }; if (!SC.cli.id) aliasGuardar(SC.cli.nombre);
+      }
+      box.style.display = 'none'; box.onclick = null;
+      if (SC.modo === 'lector') setTimeout(() => $('#scIn').focus(), 50);
+      if (ok) scMostrar('', '👤 <b>' + esc(SC.cli.nombre) + '</b><br>Escaneá los paquetes: te pregunto la zona de cada uno.');
+      res(ok ? SC.cli : null);
+    };
+    $('#zCli').oninput = sug; $('#zCli').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fin(true); } }; sug();
+    box.onclick = (e) => {
+      const a = e.target.closest('[data-cs]'); if (a) { $('#zCli').value = a.dataset.cs; fin(true); return; }
+      if (e.target.closest('#zCliOk')) fin(true); else if (e.target.closest('#zCliNo')) fin(false);
+    };
+    setTimeout(() => $('#zCli').focus(), 60);
+  });
+}
 function pedirZona(id, info) {
   return new Promise(res => {
     const box = $('#scZona'), col = { caba: '#16a34a', c1: '#ea580c', c2: '#0284c7', c3: '#65a30d' };
     box.innerHTML = '<div style="color:#fff;text-align:center;font:700 16px system-ui"><span style="font:800 20px ui-monospace,monospace">' + numLindo(id) + '</span><br>' + info + '<br><small style="opacity:.7">Elegí la zona (o tecla 1-4)</small></div>' +
       ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'outline:4px solid #fff;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null })) + '</small></button>').join('') +
-      '<input id="zAli" placeholder="🏷 Alias (opcional): ej. El Chino" value="' + esc(SC.altaAlias || '') + '" autocomplete="off" style="padding:14px;border:0;border-radius:14px;font:700 18px system-ui;text-align:center"><div id="zSug"></div>' +
-      '<button data-z="" style="background:#374151;color:#fff;font-size:16px">Cancelar</button>';
+      '<button data-z="__cli" style="background:#1e293b;color:#fff;font-size:15px;justify-content:center">👤 Cambiar cliente</button>' +
+      '<button data-z="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
     box.style.display = 'flex';
-    const sug = () => {
-      const q = sinAcento($('#zAli').value.trim()), todos = aliasHist();
-      const L = q ? todos.filter(a => sinAcento(a).startsWith(q)).concat(todos.filter(a => !sinAcento(a).startsWith(q) && sinAcento(a).includes(q))) : todos;
-      $('#zSug').innerHTML = L.filter(a => sinAcento(a) !== q).slice(0, 6).map(a => '<span data-ali="' + esc(a) + '">' + esc(a) + '</span>').join('');
-    };
-    $('#zAli').oninput = sug; sug();
-    const fin = (z) => { const alias = ($('#zAli').value || '').trim(); box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z, alias } : null); };
+    const fin = (z) => { box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z } : null); };
     const tecla = (e) => { if (e.target.id === 'zAli' && e.key !== 'Escape') return; const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
     document.addEventListener('keydown', tecla, true);
     box.onclick = (e) => {
-      const a = e.target.closest('[data-ali]'); if (a) { $('#zAli').value = a.dataset.ali; sug(); return; }
       const b = e.target.closest('[data-z]'); if (b) fin(b.dataset.z); };
   });
 }
 async function scCodigoAlta(id, raw, ahora) {
+  if ($('#scZona').style.display === 'flex') return;          // esperando cliente/zona de otro: no mezclar
   let seller = ''; try { const j = JSON.parse(String(raw).trim()); seller = String(j.sender_id || j.senderId || '').replace(/\D/g, ''); } catch (_) {}
   const x = FLEX.find(f => f.id === id);
   if (x && x.estado === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba cargado · ' + esc(x.prov) + ' ' + znChip(x.zona)); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   let zona = x && x.zona;
   if (!zona) {
     const cli = x ? x.cliente : (Object.keys(FLEX_CLI).find(k => k === 's' + seller) || ''), quien = x ? x.prov : seller ? (((FLEX_CLI['s' + seller] || {}).alias) || 'Vendedor #' + seller) : 'Sin vendedor (código de barras)';
-    SC.altaCli = cli || (seller ? 's' + seller : '');
-    SC.altaAlias = SC.aliasTanda != null ? SC.aliasTanda : seller ? ((FLEX_CLI['s' + seller] || {}).alias || '') : '';
-    bip(); const el = await pedirZona(id, esc(quien));
+    bip();
+    let el = null;
+    while (true) {
+      if (!SC.cli && !(await pedirCliente())) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
+      SC.altaCli = SC.cli.id || cli || (seller ? 's' + seller : '');
+      el = await pedirZona(id, '👤 ' + esc(SC.cli.nombre) + (x || !seller ? '' : ' <small style="opacity:.6">(' + esc(quien) + ')</small>'));
+      if (el && el.z === '__cli') { SC.cli = null; continue; }
+      break;
+    }
     if (!el) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
-    zona = el.z; var alias = el.alias; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
-    SC.aliasTanda = alias; aliasGuardar(alias);
+    zona = el.z; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
   }
+  const alias = SC.cli ? SC.cli.nombre : '';
   try {
-    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, alias: alias || '' });
-    if (alias && seller) FLEX_CLI['s' + seller] = Object.assign(FLEX_CLI['s' + seller] || { tarifa: 'min' }, { alias });
+    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, alias: alias || '', cliente: SC.cli ? SC.cli.id : '' });
+    if (alias && seller && !(SC.cli && SC.cli.id)) FLEX_CLI['s' + seller] = Object.assign(FLEX_CLI['s' + seller] || { tarifa: 'min' }, { alias });
     if (alias && r.fila && r.fila.cliente) FLEX_CLI[r.fila.cliente] = Object.assign(FLEX_CLI[r.fila.cliente] || { tarifa: 'min' }, { alias });
     const f = r.fila; const i = FLEX.findIndex(g => g.id === id); if (i >= 0) FLEX[i] = f; else FLEX.unshift(f); ls.set('cen-flex', FLEX);
     SC.n++; SC.altaTot = (SC.altaTot || 0) + (f.venta || 0); $('#scCnt').textContent = SC.n;
@@ -1234,6 +1326,7 @@ async function abrirScan(modoScan) {
   if (SC.flex) cargarFlex();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (scModo() === 'lector') abrirLector(); else abrirCamara();
+  if (SC.alta) { SC.cli = null; setTimeout(() => { if (SC && SC.alta && !SC.cli && $('#scZona').style.display !== 'flex') pedirCliente(); }, 150); }
 }
 function pararCamara() {
   SC.lp++;                                         // corta el scLoop que esté corriendo
