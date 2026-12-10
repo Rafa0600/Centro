@@ -84,6 +84,21 @@
   .fx2 .pr { text-align:right; font:700 14px system-ui; line-height:1.25; }
   .fx2 .det { margin:8px 0 2px 66px; font-size:14px; line-height:1.6; }
   .diab { display:flex; align-items:center; gap:8px; }
+  .tl { position:relative; margin:8px 0 4px; padding-left:18px; }
+  .tl::before { content:''; position:absolute; left:6px; top:6px; bottom:6px; width:2px; background:#cbd5e1; }
+  .tl div { position:relative; padding:3px 0; }
+  .tl div::before { content:''; position:absolute; left:-17px; top:9px; width:10px; height:10px; border-radius:50%; background:#16a34a; }
+  .tl div.no::before { background:#cbd5e1; } .tl div.no { color:#94a3b8; } .tl div.mal::before { background:#dc2626; }
+  .tl small { color:var(--mut); margin-left:4px; }
+  .pz { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .pz div { background:#fff; border:1px solid var(--bd); border-radius:10px; padding:6px; text-align:center; }
+  .pz b { display:block; font-size:16px; } .pz .gan { font-size:16px; } .pz span { font-size:11px; color:var(--mut); }
+  .zres { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 2px; }
+  .zres span { border-radius:10px; padding:5px 9px; font:700 13px system-ui; }
+  .aviso { display:block; width:100%; margin-top:10px; border:0; border-radius:12px; padding:12px; background:#fef3c7; color:#92400e; font:800 15px system-ui; cursor:pointer; }
+  .cz { font-size:13px; color:#475569; }
+  .shr { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; }
+  .shr button { border:0; border-radius:12px; padding:12px 4px; background:#25d366; color:#fff; font:800 14px system-ui; cursor:pointer; }
   .diab div { flex:1; text-align:center; } .diab b { font-size:17px; display:block; } .diab small { color:var(--mut); }
   .diab button { border:0; background:#e2e8f0; border-radius:10px; width:44px; height:44px; font-size:18px; cursor:pointer; }
   .diab button:disabled { opacity:.3; }
@@ -527,7 +542,9 @@ function pintarFlex() {
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
       '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>paquetes sueltos + zona</small></button></div>' +
+    (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
+  if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
   $('#actYa').onclick = cargarFlex; $('#fxMas').onclick = verMasFlex;
   $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta');
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
@@ -562,9 +579,8 @@ function pintarFlexLista() {
       '<div>📦 Envío <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</a></div>' +
       (x.dest ? '<div>👤 ' + esc(x.dest) + '</div>' : '') + (x.dir ? '<div>📍 ' + esc(x.dir) + '</div>' : '') +
       ([x.barrio, x.loc, x.partido].filter(Boolean).length ? '<div>🏘 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' : '') +
-      (x.pdf === 'escaneado' ? '<div>🔫 Escaneado a mano' + (x.seller ? ' · vendedor #' + esc(x.seller) : '') + '</div>' : '') +
-      '<div class="mut">' + [x.t ? 'Cargado ' + diaTxt(x.t) + ' ' + hhmm(x.t) : '', x.tc && x.estado === 'ok' ? 'llegó ' + diaTxt(x.tc) + ' ' + hhmm(x.tc) : '', x.sal ? 'salió ' + diaTxt(x.sal) + ' ' + hhmm(x.sal) : ''].filter(Boolean).join(' · ') + '</div>' +
-      (x.zona ? '<div class="mut">Cobrás ' + plata(precioFx(x)) + ' · cadete ' + plata(costoFx(x)) + ' · ganás ' + ganTxt(ganFx(x)) + '</div>' : '') + '</div>' : '') + '</div>';
+      lineaTiempo(x) +
+      (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' : '') + '</div>' : '') + '</div>';
   const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
   const orden = (A) => A.sort((a, b) => (b.nro || 0) - (a.nro || 0));
   let html = '';
@@ -572,19 +588,73 @@ function pintarFlexLista() {
   else if (est === 'sal') {
     const D = diasSal(), i = D.indexOf(diaSal());
     html = '<div class="card"><div class="diab"><button data-dia="' + (D[i - 1] || '') + '"' + (i > 0 ? '' : ' disabled') + '>◀</button><div><b>' + diaLindo(diaSal()) + '</b><small>' + L.length + ' paquetes despachados · ' + suma(L) + '</small></div>' +
-      '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>';
+      '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>' + resumenZonas(L);
     const T = {}; L.forEach(x => { (T[x.sal] = T[x.sal] || []).push(x); });
     html += (L.length ? Object.keys(T).sort((a, b) => b - a).map(t => '<div class="sub" style="display:flex;gap:6px"><span style="flex:1">🚚 ' + hhmm(+t) + ' · ' + T[t].length + '</span><a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + orden(T[t]).map(fila).join('')).join('')
       : '<div class="vacio">No hay despachos.</div>') + '</div>';
   } else if (est === 'pend') {
     html = '<div class="card"><div class="sub" style="margin-top:0">⏳ Por llegar · ' + L.length + '</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">No falta llegar nada.</div>') + '</div>';
   } else {
-    html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' +
+    html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + (L.length ? resumenZonas(L) : '') +
       (L.length ? orden(L).map(fila).join('') : '<div class="vacio">El centro está en 0 ✓</div>') + '</div>' +
       (L.length ? '<button class="btn" id="fxSal" style="width:100%;margin-top:4px;padding:10px">🚚 Despachar al cadete ' + (recFiltro ? 'lo de ' + esc(recFiltro) + ' ' : 'todo ') + '(' + L.length + ') · dejar en 0</button>' : '');
   }
   $('#recTandas').innerHTML = html;
   if ($('#fxSal')) $('#fxSal').onclick = salioTodo;
+}
+
+// cronología del paquete: subido → llegó → salió (lo que falta, en gris)
+function lineaTiempo(x) {
+  const f = (t) => diaTxt(t) + ' ' + hhmm(t);
+  const p = [];
+  p.push('<div>' + (x.pdf === 'escaneado' ? '🔫 Escaneado a mano' : '📄 Subido en PDF') + '<small>' + (x.t ? f(x.t) : '') + '</small></div>');
+  if (x.pdf !== 'escaneado') p.push(x.estado === 'ok' ? '<div>✓ Llegó al centro<small>' + (x.tc ? f(x.tc) : '') + '</small></div>'
+    : x.estado === 'falta' ? '<div class="mal">✕ No llegó en el control<small>' + (x.tc ? f(x.tc) : '') + '</small></div>' : '<div class="no">Llega al centro</div>');
+  p.push(x.sal ? '<div>🚚 Salió con el cadete<small>' + f(x.sal) + '</small></div>' : '<div class="no">Sale con el cadete</div>');
+  return '<div class="tl">' + p.join('') + '</div>';
+}
+// cuántos de cada zona (CABA 5 · 1er cordón 3 …)
+function resumenZonas(L) {
+  const c = {}; L.forEach(x => { c[x.zona || ''] = (c[x.zona || ''] || 0) + 1; });
+  return '<div class="zres">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c[z]).map(z => { const v = ZN[z] || ZN['']; return '<span style="background:' + v[1] + ';color:' + v[2] + '">' + v[0] + ' <b>' + c[z] + '</b></span>'; }).join('') + '</div>';
+}
+// ⚠ paquetes sin zona: muestra dónde es y elegís la zona (queda aprendida para ese CP)
+function verSinZona() {
+  const L = FLEX.filter(x => !x.zona);
+  if (!L.length) { $('#modal').style.display = 'none'; modalAbierto = false; pintarFlex(); return; }
+  modal('<div style="font-size:20px;font-weight:800">⚠ Sin zona · ' + L.length + '</div><div class="mut">Elegí la zona: se aplica a todos los de ese CP y queda aprendida.</div>' +
+    '<div class="lista-m" style="max-height:62vh;margin-top:8px">' + L.map(x => '<div style="padding:10px 0;border-bottom:1px solid var(--bd)">' +
+      '<b style="font-family:ui-monospace,monospace">' + nroFx(x) + '</b> · ' + esc(x.prov) +
+      '<div style="font-weight:700;margin-top:2px">📍 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ') || 'sin dirección') + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' +
+      (x.dir ? '<div class="mut">' + esc(x.dir) + '</div>' : '') +
+      '<div class="zres">' + ['caba', 'c1', 'c2', 'c3'].map(z => '<button data-sz="' + z + '" data-szid="' + x.id + '" style="border:0;border-radius:10px;padding:8px 10px;font:700 13px system-ui;background:' + ZN[z][1] + ';color:' + ZN[z][2] + '">' + ZN[z][0] + '</button>').join('') + '</div></div>').join('') + '</div>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button>', () => pintarFlex());
+  document.querySelectorAll('[data-sz]').forEach(b => b.onclick = async (e) => {
+    e.stopPropagation(); b.textContent = '…';
+    try { await api('places/flex', { accion: 'zona', id: b.dataset.szid, zona: b.dataset.sz }); await cargarFlex(); verSinZona(); } catch (er) { alert('No se pudo: ' + er.message); }
+  });
+}
+// montos con punto de miles mientras escribís (10000 → 10.000)
+function miles(inp) {
+  inp.addEventListener('input', () => { const d = inp.value.replace(/\D/g, ''); inp.value = d ? (inp.dataset.pre || '') + Number(d).toLocaleString('es-AR') : ''; });
+}
+// ⚠ reset: borra todo lo de Flex para arrancar de cero (pide la clave del centro)
+function verReset() {
+  modal('<div style="font-size:20px;font-weight:800;color:var(--mal)">🗑 Borrar todo Flex</div>' +
+    '<div style="margin-top:6px">Borra <b>todos los envíos Flex</b>, los <b>pagos</b> y los <b>pagos al cadete</b>, para arrancar de cero (los números de caso vuelven a #0001). Las tarifas quedan.</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="rsT"> También clientes (alias, mayorista/minorista) y zonas aprendidas por CP</label>' +
+    '<input type="password" id="rsC" placeholder="Clave del centro de envío" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:10px">' +
+    '<button class="big" id="rsOk" style="margin-top:10px;background:var(--mal);color:#fff">Borrar todo</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => {});
+  $('#rsOk').onclick = async (e) => {
+    e.stopPropagation();
+    const cl = $('#rsC').value.trim(); if (!cl) return alert('Poné la clave del centro.');
+    if (!confirm('¿Seguro? Se borran todos los envíos Flex y no se puede deshacer.')) return;
+    try {
+      await api('places/flex', { accion: 'reset', clave: cl, todo: $('#rsT').checked });
+      FLEX = []; ls.set('cen-flex', []); VJ && VJ.tipo === 'flex' && (VJ = null, ls.set('cen-viaje', null));
+      $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); alert('✓ Listo: Flex quedó en cero.');
+    } catch (er) { alert(er.message === 'Clave incorrecta' ? '✕ Clave incorrecta' : 'No se pudo: ' + er.message); }
+  };
 }
 // tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
 $('#recTandas').addEventListener('click', (e) => {
@@ -604,11 +674,12 @@ function verMasFlex() {
       b('cli', '👥', 'Clientes', 'Tarifa mayorista o minorista de cada uno, alias') +
       b('tar', '💲', 'Tarifas', 'Precios por zona: costo del cadete, mayorista, minorista') +
       b('pdf', '📄', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor') +
-      b('reps', '🗂', 'Reportes de controles', 'Los controles de PDF ya hechos') + '</details>' +
+      b('reps', '🗂', 'Reportes de controles', 'Los controles de PDF ya hechos') +
+      b('reset', '🗑', 'Borrar todo (reset)', 'Empezar Flex de cero · pide la clave') + '</details>' +
     '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
   document.querySelectorAll('[data-mas]').forEach(x => x.onclick = (e) => {
     e.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false;
-    ({ ctas: verCuentas, cad: () => verCadete(), gan: verGanancias, cli: verClientes, pdf: elegirFlexPdf, tar: verTarifas, reps: verReportes })[x.dataset.mas]();
+    ({ ctas: verCuentas, cad: () => verCadete(), gan: verGanancias, cli: verClientes, pdf: elegirFlexPdf, tar: verTarifas, reps: verReportes, reset: verReset })[x.dataset.mas]();
   });
 }
 // 🚚 se fue todo con el cadete: lo que estaba en el centro queda en 0 (sigue en el sistema para cuentas y ganancias)
@@ -775,6 +846,7 @@ function verTarifas() {
     ['caba', 'c1', 'c2', 'c3'].map(z => '<tr><td>' + znChip(z) + '</td>' + ['costo', 'may', 'min'].map(k => '<td><input inputmode="numeric" data-t="' + z + '.' + k + '" value="' + ((t[z] || {})[k] || '') + '"></td>').join('') + '</tr>').join('') + '</table>' +
     '<div class="mut" style="margin-top:8px">Un cambio vale para lo que llegue de ahora en adelante: lo ya cobrado queda con su precio.</div>' +
     '<button class="big ok" id="tarOk" style="margin-top:12px">Guardar</button><button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+  document.querySelectorAll('[data-t]').forEach(i => { i.value = i.value ? Number(i.value).toLocaleString('es-AR') : ''; miles(i); });
   $('#tarOk').onclick = async (e) => {
     e.stopPropagation();
     const tarifas = {}; document.querySelectorAll('[data-t]').forEach(i => { const [z, k] = i.dataset.t.split('.'); (tarifas[z] = tarifas[z] || {})[k] = +String(i.value).replace(/\D/g, '') || 0; });
@@ -798,7 +870,7 @@ function verCuentas() {
 }
 async function verCuenta(c) {
   modal('<div class="vacio">Cargando la cuenta…</div>', () => {});
-  let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente)); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now()); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const pn = PAGO_NUEVO && PAGO_NUEVO.cliente === c.cliente ? PAGO_NUEVO.monto : 0;
   const inp = 'display:block;width:100%;min-width:0;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
   modal('<div style="font-size:20px;font-weight:800">' + esc(nombreCli(c)) + '</div>' +
@@ -806,19 +878,16 @@ async function verCuenta(c) {
       '<b style="font-size:32px;color:' + (m.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + plata(Math.abs(m.saldo)) + '</b>' +
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join(' · ') + '</div></div>' +
     (pn ? '<div style="background:#dcfce7;border-radius:10px;padding:8px;text-align:center;font-weight:700;color:#166534">✓ Pago de ' + plata(pn) + ' registrado</div>' : '') +
-    '<button class="big" id="ctMan" style="margin-top:6px;background:#25d366;color:#fff">📤 Mandarle la cuenta por WhatsApp</button>' +
+    '<div class="sub" style="margin-top:12px">📤 Mandarle la cuenta por WhatsApp</div><div class="shr"><button data-shr="7">Última semana</button><button data-shr="31">Último mes</button><button data-shr="0">Todo</button></div>' +
     '<div class="sub" style="margin-top:14px">💵 Registrar un pago</div>' +
     '<input id="pgM" inputmode="numeric" placeholder="¿Cuánto pagó? $" style="' + inp + 'font-weight:700">' +
     '<input id="pgN" placeholder="Nota (opcional): efectivo, transferencia…" style="' + inp + '">' +
     '<button class="big ok" id="pgOk" style="margin-top:6px">Registrar pago</button>' +
-    '<div class="sub" style="margin-top:14px">Movimientos</div><div class="lista-m" style="max-height:30vh">' + (m.movs.length ? m.movs.slice().reverse().map(x => '<div class="mov"><div style="flex:1;min-width:0">' +
-      (x.tipo === 'cargo' ? '📦 <b>' + x.n + ' envío' + (x.n === 1 ? '' : 's') + '</b> · ' + x.dia.split('-').reverse().slice(0, 2).join('/') + '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => x.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + x.zonas[z].n).join(' · ') + '</div>'
-        : '💵 <b>Pago</b> · ' + diaTxt(x.t) + (x.nota ? '<div class="mut">' + esc(x.nota) + '</div>' : '') + ' <a href="#" data-bp="' + x.id + '" style="color:var(--mal);font-size:12px">borrar</a>') +
-      '</div><div style="text-align:right;flex:0 0 auto"><b style="color:' + (x.tipo === 'cargo' ? 'var(--mal)' : 'var(--ok)') + '">' + (x.tipo === 'cargo' ? '+' : '−') + plata(x.monto) + '</b><div class="mut">saldo ' + plata(x.saldo) + '</div></div></div>').join('')
-      : '<div class="vacio">Sin movimientos.</div>') + '</div>' +
+    '<div class="sub" style="margin-top:14px">Cuenta corriente</div><div class="lista-m" style="max-height:34vh">' + (m.movs.length ? m.movs.slice().reverse().map(movHtml).join('') : '<div class="vacio">Sin movimientos.</div>') + '</div>' +
     '<button class="big sec" id="ctV" style="margin-top:10px">← Cuentas</button>', () => {});
   const recargar = async () => { await cargarFlex(); const n = FLEX_CU.find(x => x.cliente === c.cliente) || c; verCuenta(n); };
-  $('#ctMan').onclick = (e) => { e.stopPropagation(); mandarCuenta(c, m, pn); };
+  document.querySelectorAll('[data-shr]').forEach(bt => bt.onclick = (e) => { e.stopPropagation(); mandarCuenta(c, pn, +bt.dataset.shr); });
+  miles($('#pgM'));
   $('#pgOk').onclick = async (e) => {
     e.stopPropagation();
     const monto = +String($('#pgM').value).replace(/\D/g, ''); if (!monto) return alert('Poné cuánto pagó.');
@@ -854,40 +923,65 @@ function verClientes() {
   document.querySelectorAll('[data-cal]').forEach(i => i.onchange = () => guardar({ accion: 'cliente', id: i.dataset.cal, alias: i.value.trim() }));
 }
 
-// estado de cuenta como imagen (para mandar por WhatsApp): saldo, por zona y últimos movimientos
-function cuentaPng(c, m, pagoNuevo) {
-  const movs = m.movs.slice().reverse().slice(0, 14), W = 1080, fila = 92, H = 560 + movs.length * fila + 120;
+// saldo con signo: lo que debe en negativo, a favor en positivo
+const saldoTxt = (n) => n > 0 ? '−' + plata(n) : n < 0 ? '+' + plata(-n) : '$0';
+const zonasDe = (x) => ['caba', 'c1', 'c2', 'c3', ''].filter(z => x.zonas[z]).map(z => ({ z, n: x.zonas[z].n, m: x.zonas[z].monto, u: Math.round(x.zonas[z].monto / x.zonas[z].n) }));
+function movHtml(x) {
+  const fe = (t) => diaTxt(t);
+  return '<div class="mov"><div style="flex:1;min-width:0">' +
+    (x.tipo === 'cargo' ? '📦 <b>' + diaLindo(x.dia) + '</b> · ' + x.n + ' envío' + (x.n === 1 ? '' : 's') +
+        zonasDe(x).map(r => '<div class="cz">' + (ZN[r.z] || ZN[''])[0] + ' ' + r.n + ' × ' + plata(r.u) + ' = ' + plata(r.m) + '</div>').join('')
+      : '💵 <b>Pagó</b> · ' + fe(x.t) + ' ' + hhmm(x.t) + (x.nota ? '<div class="cz">' + esc(x.nota) + '</div>' : '') + ' <a href="#" data-bp="' + x.id + '" style="color:var(--mal);font-size:12px">borrar</a>') +
+    '</div><div style="text-align:right;flex:0 0 auto"><b style="color:' + (x.tipo === 'cargo' ? 'var(--mal)' : 'var(--ok)') + '">' + (x.tipo === 'cargo' ? '−' : '+') + plata(x.monto) + '</b>' +
+    '<div class="cz">saldo <b style="color:' + (x.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + saldoTxt(x.saldo) + '</b></div></div></div>';
+}
+// estado de cuenta como imagen (WhatsApp): período, saldo anterior, cada día con sus zonas, pagos y saldo
+function cuentaPng(c, m, pagoNuevo, dias) {
+  const desde = dias ? Date.now() - dias * DIA_MS : 0;
+  const todos = m.movs.slice(), ant = todos.filter(x => x.t < desde), movs = todos.filter(x => x.t >= desde);
+  const saldoAnt = ant.length ? ant[ant.length - 1].saldo : 0;
+  const alto = (x) => x.tipo === 'cargo' ? 64 + zonasDe(x).length * 40 : x.nota ? 104 : 72;
+  const W = 1080, H0 = 600, H = H0 + (desde ? 80 : 0) + movs.reduce((a, x) => a + alto(x), 0) + 130;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
   g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#0d47a1'; g.fillRect(0, 0, W, 150);
-  txt('Estado de cuenta · Envíos Flex', 60, 78, '800 50px system-ui', '#fff');
-  txt(nombreCli(c) + ' · ' + new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), 60, 125, '500 34px system-ui', '#dbeafe');
+  txt('Cuenta corriente · Envíos Flex', 60, 78, '800 50px system-ui', '#fff');
+  txt(nombreCli(c) + ' · ' + (dias === 7 ? 'última semana' : dias ? 'último mes' : 'todo') + ' · al ' + new Date().toLocaleDateString('es-AR'), 60, 125, '500 32px system-ui', '#dbeafe');
   const debe = m.saldo > 0;
   g.fillStyle = debe ? '#fee2e2' : '#dcfce7'; g.beginPath(); g.roundRect(40, 180, W - 80, 230, 28); g.fill();
   txt(debe ? 'Saldo a pagar' : m.saldo < 0 ? 'Saldo a favor' : 'Cuenta al día', W / 2, 245, '600 38px system-ui', debe ? '#991b1b' : '#166534', 'center');
   txt(plata(Math.abs(m.saldo)), W / 2, 335, '800 92px system-ui', debe ? '#b91c1c' : '#15803d', 'center');
   if (pagoNuevo) txt('✓ Recibimos tu pago de ' + plata(pagoNuevo), W / 2, 388, '700 32px system-ui', '#166534', 'center');
-  const zs = ['caba', 'c1', 'c2', 'c3', ''].filter(z => (c.zonas || {})[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join('  ·  ');
-  txt('Envíos: ' + zs, 60, 470, '600 32px system-ui', '#334155');
-  txt('Últimos movimientos', 60, 530, '800 34px system-ui', '#0f172a');
-  let y = 560;
-  movs.forEach((x, i) => {
-    g.fillStyle = i % 2 ? '#f8fafc' : '#fff'; g.fillRect(40, y, W - 80, fila);
-    const cargo = x.tipo === 'cargo';
-    txt(cargo ? x.n + ' envío' + (x.n === 1 ? '' : 's') + ' · ' + x.dia.split('-').reverse().slice(0, 2).join('/') : 'Pago · ' + new Date(x.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }) + (x.nota ? ' · ' + x.nota : ''), 70, y + 40, '600 32px system-ui', '#0f172a');
-    if (cargo) txt(['caba', 'c1', 'c2', 'c3', ''].filter(z => x.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + x.zonas[z].n).join(' · '), 70, y + 76, '500 26px system-ui', '#64748b');
-    txt((cargo ? '+' : '−') + plata(x.monto), W - 70, y + 40, '800 34px system-ui', cargo ? '#b91c1c' : '#15803d', 'right');
-    txt('saldo ' + plata(x.saldo), W - 70, y + 76, '500 26px system-ui', '#64748b', 'right');
-    y += fila;
+  // envíos del período por zona
+  const zp = {}; movs.filter(x => x.tipo === 'cargo').forEach(x => zonasDe(x).forEach(r => { zp[r.z] = (zp[r.z] || 0) + r.n; }));
+  txt('Envíos: ' + (Object.keys(zp).length ? ['caba', 'c1', 'c2', 'c3', ''].filter(z => zp[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + zp[z]).join('  ·  ') : 'ninguno en el período'), 60, 470, '600 32px system-ui', '#334155');
+  txt('Movimientos', 60, 540, '800 34px system-ui', '#0f172a'); txt('saldo', W - 70, 540, '700 28px system-ui', '#64748b', 'right');
+  let y = 565, i = 0;
+  if (desde) { g.fillStyle = '#e2e8f0'; g.fillRect(40, y, W - 80, 70); txt('Saldo anterior', 70, y + 45, '700 30px system-ui', '#334155'); txt(saldoTxt(saldoAnt), W - 70, y + 45, '800 32px system-ui', saldoAnt > 0 ? '#b91c1c' : '#15803d', 'right'); y += 80; }
+  movs.forEach(x => {
+    const h = alto(x), cargo = x.tipo === 'cargo';
+    g.fillStyle = i++ % 2 ? '#f8fafc' : '#fff'; g.fillRect(40, y, W - 80, h);
+    if (cargo) {
+      txt(diaLindo(x.dia) + ' · ' + x.n + ' envío' + (x.n === 1 ? '' : 's'), 70, y + 42, '700 32px system-ui', '#0f172a');
+      zonasDe(x).forEach((r, k) => txt((ZN[r.z] || ZN[''])[0] + ' ' + r.n + ' × ' + plata(r.u) + ' = ' + plata(r.m), 100, y + 82 + k * 40, '500 28px system-ui', '#475569'));
+    } else {
+      txt('Pagó · ' + new Date(x.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }), 70, y + 42, '700 32px system-ui', '#166534');
+      if (x.nota) txt(x.nota, 70, y + 82, '500 28px system-ui', '#475569');
+    }
+    txt((cargo ? '−' : '+') + plata(x.monto), W - 290, y + 42, '800 32px system-ui', cargo ? '#b91c1c' : '#15803d', 'right');
+    txt(saldoTxt(x.saldo), W - 70, y + 42, '800 32px system-ui', x.saldo > 0 ? '#b91c1c' : '#15803d', 'right');
+    y += h;
   });
-  txt('Mikra · Centro de envío', W / 2, H - 50, '600 28px system-ui', '#94a3b8', 'center');
+  if (!movs.length) txt('Sin movimientos en el período.', W / 2, y + 50, '500 30px system-ui', '#64748b', 'center');
+  txt('Mikra · Centro de envío', W / 2, H - 45, '600 28px system-ui', '#94a3b8', 'center');
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 let PAGO_NUEVO = null;
-async function mandarCuenta(c, m, pagoNuevo) {
+async function mandarCuenta(c, pagoNuevo, dias) {
   try {
-    const file = new File([await cuentaPng(c, m, pagoNuevo)], 'Estado de cuenta ' + nombreCli(c) + '.png', { type: 'image/png' });
+    const m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now());       // siempre lo último (con el pago recién registrado)
+    const file = new File([await cuentaPng(c, m, pagoNuevo, dias)], 'Cuenta ' + nombreCli(c) + '.png', { type: 'image/png' });
     const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? 'Saldo a pagar: ' + plata(m.saldo) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: txt }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
