@@ -2,7 +2,7 @@
   "name": "Mikra Centro de envío",
   "short_name": "Centro",
   "description": "Centro de envío: pendientes de la colecta y PDF a escanear desde el celu",
-  "id": "./",
+  "id": "/Centro/?app=centro",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
