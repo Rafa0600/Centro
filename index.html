@@ -656,6 +656,33 @@ function verReset() {
     } catch (er) { alert(er.message === 'Clave incorrecta' ? '✕ Clave incorrecta' : 'No se pudo: ' + er.message); }
   };
 }
+// 📱 acceso del cadete a su página (ve sus paquetes por día/zona y lo que se le debe; nunca precios de venta)
+const CADETE_URL = 'https://rafa0600.github.io/Cadete/';
+async function verCadeteApp() {
+  modal('<div class="vacio">Cargando…</div>', () => {});
+  let c = null; try { c = (await api('places/flex', { accion: 'cadeteCuenta', ver: true })).cuenta; } catch (e) {}
+  const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
+  modal('<div style="font-size:20px;font-weight:800">📱 App del cadete</div><div class="mut">Ve sus paquetes por día y zona, y lo que le debés. No ve lo que cobrás vos.</div>' +
+    '<input id="caN" placeholder="Nombre (ej: Juan)" value="' + esc(c ? c.nombre : '') + '" style="' + inp + 'margin-top:12px">' +
+    '<input id="caU" placeholder="Usuario (ej: juan)" autocapitalize="none" value="' + esc(c ? c.usuario : '') + '" style="' + inp + '">' +
+    (c ? '<div style="margin-top:10px;background:#f1f5f9;border-radius:12px;padding:12px;font-size:15px">🔗 <b>' + CADETE_URL + '</b><br>👤 <b>' + esc(c.usuario) + '</b><br>🔑 <b style="font-family:ui-monospace,monospace">' + esc(c.clave) + '</b>' + (c.activo ? '' : '<br><b style="color:var(--mal)">Desactivado</b>') + '</div>' +
+      '<button class="big" id="caMan" style="margin-top:8px;background:#25d366;color:#fff">📤 Mandarle el acceso</button>' : '') +
+    '<button class="big ok" id="caOk" style="margin-top:8px">' + (c ? 'Guardar' : 'Crear acceso') + '</button>' +
+    (c ? '<button class="big sec" id="caNc" style="margin-top:8px">🔑 Clave nueva (la vieja deja de andar)</button><button class="big sec" id="caAc" style="margin-top:8px">' + (c.activo ? '⛔ Desactivar' : '✓ Activar') + '</button>' : '') +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+  const guardar = async (extra) => {
+    const u = $('#caU').value.trim(); if (!u) return alert('Poné un usuario.');
+    try { await api('places/flex', Object.assign({ accion: 'cadeteCuenta', usuario: u, nombre: $('#caN').value.trim() || u, activo: c ? c.activo : true }, extra || {})); verCadeteApp(); } catch (er) { alert('No se pudo: ' + er.message); }
+  };
+  $('#caOk').onclick = (e) => { e.stopPropagation(); guardar(); };
+  if ($('#caNc')) $('#caNc').onclick = (e) => { e.stopPropagation(); if (confirm('¿Generar clave nueva? La anterior deja de funcionar.')) guardar({ nuevaClave: true }); };
+  if ($('#caAc')) $('#caAc').onclick = (e) => { e.stopPropagation(); guardar({ activo: !c.activo }); };
+  if ($('#caMan')) $('#caMan').onclick = async (e) => {
+    e.stopPropagation();
+    const t = 'Tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
+    try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); alert('Copiado ✓'); } } catch (_) {}
+  };
+}
 // tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
 $('#recTandas').addEventListener('click', (e) => {
   const d = e.target.closest('[data-dia]'); if (d) { if (d.dataset.dia) { recSalDia = d.dataset.dia; pintarFlex(); } return; }
@@ -775,7 +802,9 @@ async function verCadete(k, desde, hasta) {
     (E.length ? '<button class="big ok" id="cdPdf" style="margin-top:10px">📤 Mandar hoja al cadete (PDF)</button>' +
       '<button class="big" id="cdPag" style="margin-top:8px;background:#e65100;color:#fff">✅ Marcar como pagado ' + plata(total) + '</button>' : '') +
     (CAD.liqs.length ? '<div class="sub" style="margin-top:12px">Pagos al cadete</div>' + CAD.liqs.slice().reverse().slice(0, 8).map(x => '<div class="mov"><div style="flex:1">💵 ' + fechaTxt(x.desde || x.t) + ' al ' + fechaTxt(x.hasta) + ' · ' + x.n + ' envíos<div class="mut">pagado ' + diaTxt(x.t) + '</div></div><b>' + plata(x.monto) + '</b> <a href="#" data-lb="' + x.t + '" style="color:var(--mal);font-size:12px;margin-left:6px">borrar</a></div>').join('') : '') +
+    '<button class="big sec" id="cdApp" style="margin-top:10px">📱 App del cadete (su usuario y clave)</button>' +
     '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
+  $('#cdApp').onclick = (e) => { e.stopPropagation(); verCadeteApp(); };
   document.querySelectorAll('[data-cr]').forEach(b => b.onclick = (e) => { e.stopPropagation(); if (b.dataset.cr === 'otro') verCadete('otro', d, h); else verCadete(b.dataset.cr); });
   if ($('#cdVer')) $('#cdVer').onclick = (e) => { e.stopPropagation(); const a = new Date($('#cdD').value + 'T00:00:00').getTime(), b = new Date($('#cdH').value + 'T00:00:00').getTime() + DIA_MS; verCadete('otro', a, b); };
   if ($('#cdPdf')) $('#cdPdf').onclick = async (e) => {
