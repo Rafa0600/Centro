@@ -424,19 +424,29 @@ function tandas(L) {
   return out;
 }
 let PORLL = null, PORLL_T = 0;
+// todo lo que no está físicamente: lo que escanearon/mandaron y no figura en la lista + lo de la lista sin ✓ (PDF o ✕ No llegó)
+function porLlegarLista() {
+  const fuera = ((PORLL && PORLL.lista) || []).filter(x => !(CTL[x.id] && CTL[x.id].e === 'ok')).map(x => Object.assign({}, x, { falta: x.falta || !!(CTL[x.id] && CTL[x.id].e === 'falta') }));
+  const ya = new Set(fuera.map(x => x.id)), dentro = (PORLL && PORLL.dentro) || {};
+  const enLista = REC.filter(r => recPend(r) && !ya.has(r.id)).map(r => ({ id: r.id, usuario: dentro[r.id] || '', provs: [provDe(r)], t: (CTL[r.id] && CTL[r.id].e === 'falta' && CTL[r.id].t) || r.t || 0,
+    origen: (r.id in NOMBRES) ? 'pdf' : 'mano', nom: NOMBRES[r.id] || '', falta: !!(CTL[r.id] && CTL[r.id].e === 'falta'), rec: 1 }));
+  return fuera.concat(enLista);
+}
 async function verPorLlegar() {
   modal('<div class="vacio">Cargando…</div>', () => {});
   try { PORLL = await api('places/porllegar'); PORLL_T = Date.now(); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
-  const G = {}; PORLL.lista.forEach(x => { (G[x.usuario] = G[x.usuario] || []).push(x); });
+  const LL = porLlegarLista(), G = {};
+  LL.forEach(x => { const k = x.usuario ? '👤 ' + x.usuario : '📦 ' + (x.provs[0] || 'Sin proveedor'); (G[k] = G[k] || []).push(x); });
   const us = Object.keys(G).sort((a, b) => G[b].length - G[a].length);
-  modal('<div style="font-size:20px;font-weight:800">⏳ Por llegar · ' + PORLL.lista.length + '</div><div class="mut">Lo que cada acceso escaneó o mandó por PDF (últimos 3 días) y todavía no está en el centro. Tocá uno para ver el detalle.</div>' +
+  modal('<div style="font-size:20px;font-weight:800">⏳ Por llegar · ' + LL.length + '</div><div class="mut">Lo escaneado o mandado por PDF, y lo marcado ✕ No llegó, que todavía no está acá. Tocá un grupo para ver el detalle y un paquete para marcar Llegó / No llegó.</div>' +
     '<div class="lista-m" style="max-height:62vh;margin-top:8px">' + (us.length ? us.map(u => { const L = G[u].sort((a, b) => b.t - a.t), pv = L[0].provs.join(', ');
-      return '<details class="plg"><summary>👤 <span style="flex:1;min-width:0">' + esc(u) + (pv ? ' <span class="mut">· ' + esc(pv) + '</span>' : '') + '</span><b style="font-size:18px">' + L.length + '</b></summary>' +
-        L.map(x => '<div class="it2"><span style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.nom || '') + '</span>' +
-          '<span class="mut">' + (x.origen === 'pdf' ? '📄' : '📱') + ' ' + diaTxt(x.t) + ' ' + hhmm(x.t) + '</span>' + (x.falta ? ' <b style="color:var(--mal)">faltó</b>' : '') + '</div>').join('') + '</details>'; }).join('')
+      return '<details class="plg"><summary><span style="flex:1;min-width:0">' + esc(u) + (pv && !u.endsWith(pv) ? ' <span class="mut">· ' + esc(pv) + '</span>' : '') + '</span><b style="font-size:18px">' + L.length + '</b></summary>' +
+        L.map(x => '<div class="it2" data-pll="' + esc(x.id) + '" data-pv="' + esc(x.provs[0] || '') + '" style="cursor:pointer"><span style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.nom || '') + '</span>' +
+          '<span class="mut">' + (x.origen === 'pdf' ? '📄' : x.origen === 'mano' ? '✋' : '📱') + ' ' + diaTxt(x.t) + ' ' + hhmm(x.t) + '</span>' + (x.falta ? ' <b style="color:var(--mal)">✕ no llegó</b>' : '') + '</div>').join('') + '</details>'; }).join('')
       : '<div class="vacio">No hay nada por llegar ✓</div>') + '</div>' +
     '<button class="big ok" id="plCtl" style="margin-top:10px">🔫 Controlar lo que trae</button><button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
   $('#plCtl').onclick = () => { $('#modal').style.display = 'none'; modalAbierto = false; abrirScan(); };
+  document.querySelectorAll('[data-pll]').forEach(d => d.onclick = () => tocarCtl(d.dataset.pll, d.dataset.pv, true));
 }
 function pintarRec() {
   if (tab === 'cen' && RMODO === 'flex') return pintarFlex();
@@ -451,7 +461,7 @@ function pintarRec() {
     const viejo = REC[REC.length - 1];
     $('#recCab').innerHTML = !STOCK_ACT
       ? '<div class="vacio">Sin datos todavía: abrí Places en una PC.</div>'
-      : '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + REC.length + '</b><span style="font-size:16px;flex:1">en el centro</span>' +
+      : '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + REC.filter(x => !recPend(x)).length + '</b><span style="font-size:16px;flex:1">en el centro</span>' +
         (PEDIDO > STOCK_ACT && AHORA - PEDIDO < 180000
           ? '<span class="mut" style="color:var(--az);font-weight:700">⏳ actualizando…</span>'
           : '<span class="mut">' + hace(STOCK_ACT, AHORA) + '</span><button class="btn" id="actYa" style="padding:4px 10px">↻</button>') + '</div>' +
@@ -461,7 +471,7 @@ function pintarRec() {
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
         (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>' + '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>'
             : '<button class="big ok" id="btnScan" style="margin-top:10px">' + (scModo() === 'lector' ? '🔫 Controlar con lector' : '📷 Controlar con cámara') + '</button>') +
-        '<button class="big" id="btnPorLl" style="margin-top:8px;background:#fff7ed;color:#9a3412;border:2px solid #fdba74">⏳ Por llegar' + (PORLL ? ' · ' + PORLL.lista.length : '') + '<small style="display:block;font-weight:600;font-size:12px">lo que escanearon los proveedores y todavía no trajeron</small></button>' +
+        '<button class="big" id="btnPorLl" style="margin-top:8px;background:#fff7ed;color:#9a3412;border:2px solid #fdba74">⏳ Por llegar · ' + porLlegarLista().length + '<small style="display:block;font-weight:600;font-size:12px">escaneado o marcado ✕ No llegó, y todavía no está acá</small></button>' +
         '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   } else
@@ -474,7 +484,7 @@ function pintarRec() {
   if ($('#actYa')) $('#actYa').onclick = async () => { await pedirActualizar(true); cargarRec(); };
   if ($('#btnScan')) $('#btnScan').onclick = abrirScan;
   if ($('#btnPorLl')) $('#btnPorLl').onclick = verPorLlegar;
-  if (tab === 'cen' && Date.now() - PORLL_T > 60000) { PORLL_T = Date.now(); api('places/porllegar').then(j => { const antes = PORLL ? PORLL.lista.length : -1; PORLL = j; if (j.lista.length !== antes && $('#btnPorLl')) pintarRec(); }).catch(() => {}); }
+  if (tab === 'cen' && Date.now() - PORLL_T > 60000) { PORLL_T = Date.now(); api('places/porllegar').then(j => { const antes = porLlegarLista().length; PORLL = j; if (porLlegarLista().length !== antes && $('#btnPorLl')) pintarRec(); }).catch(() => {}); }
   if ($('#btnReps')) $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
@@ -503,7 +513,7 @@ function pintarTandas() {
       (abierta ? '<div class="cuerpo">' + g.items.map(x => { const k = provDe(x);
         const ce = tab === 'cen' && /^\d+$/.test(x.id) ? CTL[x.id] : null;
         return '<div class="fila' + (x.nuevo ? ' nuevo' : '') + '"' + (tab === 'cen' && /^\d+$/.test(x.id) ? ' data-cid="' + esc(x.id) + '"' : '') + '><span class="n">' + numLindo(x.id) + '</span>' +
-          (ce ? '<span class="ck ' + (ce.e === 'ok' ? 'ok">✓' : 'fa">✕ No llegó') + '</span>' : '') +
+          (ce ? '<span class="ck ' + (ce.e === 'ok' ? 'ok">✓' : 'fa">✕ No llegó') + '</span>' : tab === 'cen' && recPend(x) ? '<span class="ck" style="background:#ffedd5;color:#9a3412">⏳</span>' : '') +
           '<span class="p" style="background:' + colorRec(k) + '">' + esc(k) + '</span><span class="h"><b style="color:var(--tx)">' + (x.t ? hhmm(x.t) : '') + '</b></span></div>'; }).join('') + '</div>' : '') +
       '</div>';
   }).join('');
@@ -625,6 +635,8 @@ function pintarFlexLista() {
       (x.dest ? '<div>👤 ' + esc(x.dest) + '</div>' : '') + (x.dir ? '<div>📍 ' + esc(x.dir) + '</div>' : '') +
       ([x.barrio, x.loc, x.partido].filter(Boolean).length ? '<div>🏘 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' : '') +
       lineaTiempo(x) +
+      (!x.sal ? '<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" data-fxll="ok" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'ok' ? 'background:#dcfce7;color:#166534;font-weight:800' : '') + '">✓ Llegó</button>' +
+        '<button class="btn" data-fxll="falta" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'falta' ? 'background:#fee2e2;color:#b91c1c;font-weight:800' : '') + '">✕ No llegó</button></div>' : '') +
       (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' : '') + '</div>' : '') + '</div>';
   const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
   const orden = (A) => A.sort((a, b) => (b.nro || 0) - (a.nro || 0));
@@ -734,6 +746,10 @@ async function verCadetes() {
 // tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
 $('#recTandas').addEventListener('click', (e) => {
   const d = e.target.closest('[data-dia]'); if (d) { if (d.dataset.dia) { recSalDia = d.dataset.dia; pintarFlex(); } return; }
+  const ll = e.target.closest('[data-fxll]');
+  if (ll) { const x = FLEX.find(f => f.id === ll.dataset.id), v = ll.dataset.fxll; if (!x || x.estado === v) return;
+    api('places/flex', v === 'ok' ? { accion: 'ctl', ok: [x.id] } : { accion: 'ctl', noLlego: [x.id] }).then(() => { x.estado = v; x.tc = Date.now(); if (v !== 'ok') x.venta = null; sonar(true); pintarFlex(); cargarFlex && cargarFlex(); })
+      .catch(er => alert('No se pudo: ' + er.message)); return; }
   if (e.target.closest('a,select,button')) return;
   const f = e.target.closest('[data-fxid]'); if (!f || !(tab === 'cen' && RMODO === 'flex')) return;
   fxAbierto = fxAbierto === f.dataset.fxid ? '' : f.dataset.fxid; pintarFlexLista();
@@ -1301,33 +1317,25 @@ const cobroTxt = (c) => ['caba', 'c1', 'c2', 'c3'].filter(z => c.zonas[z]).map(z
 const nomFlex = (id) => { const x = FLEX.find(f => f.id === id); return x ? (x.dest || '') + ' · ' + (ZN[x.zona || ''] || ZN[''])[0] : ''; };
 
 /* ---------- ✓ CONTROLAR / ↩ DESCONTROLAR (igual que 📦 Controlar del Lector QR) ---------- */
-function tocarCtl(id) {
-  const x = REC.find(r => r.id === id); if (!x) return;
-  const ce = CTL[id], prov = provDe(x);
+function tocarCtl(id, provDado, desdePorLl) {
+  const x = REC.find(r => r.id === id) || { id, prov: provDado || '' };
+  const ce = CTL[id], prov = REC.includes(x) ? provDe(x) : (provDado || 'Sin proveedor');
   const cuando = (t) => diaTxt(t) + ' ' + hhmm(t);
-  if (ce && ce.e === 'ok') {
-    modal('<div style="font-size:20px;font-weight:800">↩ ¿Descontrolar?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
-      '<div class="mut">' + esc(prov) + ' · controlado ' + cuando(ce.t) + '</div>' +
-      '<div class="aviso rojo" style="margin:12px 0 12px">Pasa a <b>✕ No llegó</b>. Para confirmar, escribí los <b>últimos 4 números</b>:</div>' +
-      '<input type="text" id="ult4" inputmode="numeric" maxlength="4" placeholder="····" style="font:700 24px ui-monospace,monospace;text-align:center;letter-spacing:8px;margin-bottom:12px">' +
-      '<button class="big" data-m="si" style="background:#c62828;color:#fff">↩ Descontrolar</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (q) => {
-      const fin = ($('#ult4') || {}).value || '';
-      if (q !== 'si') return;
-      if (String(fin).replace(/\D/g, '') !== id.slice(-4)) { alert('No coinciden los últimos 4 números. No se sacó nada.'); return; }
-      try { await api('places/ctl', { noLlego: [{ id, prov: x.prov || '' }] }); CTL[id] = { e: 'falta', t: Date.now(), p: x.prov || '' }; pintarRec(); sonar(true); }
-      catch (e) { alert('No se pudo: ' + e.message); }
-    });
-    setTimeout(() => { const i = $('#ult4'); if (i) i.focus(); }, 50);
-    frenarDobleToque();
-    return;
-  }
-  modal('<div style="font-size:20px;font-weight:800">✓ ¿Marcar como controlado?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
-    '<div class="mut">' + esc(prov) + (ce && ce.e === 'falta' ? ' · en el control del ' + cuando(ce.t) + ' faltó' : '') + '</div>' +
-    '<div class="aviso verde" style="margin:12px 0 16px">Queda <b>✓ Llegó</b> (lo ve el proveedor). Hacelo solo si el paquete está acá.</div>' +
-    '<button class="big ok" data-m="si">✓ Sí, está acá</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (q) => {
-    if (q !== 'si') return;
-    try { const t = Date.now(); await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] }); CTL[id] = { e: 'ok', t, p: x.prov || '' }; pintarRec(); sonar(true); }
-    catch (e) { alert('No se pudo: ' + e.message); }
+  const ahora = ce && ce.e === 'ok' ? '✓ Llegó · ' + cuando(ce.t) : ce && ce.e === 'falta' ? '✕ No llegó · ' + cuando(ce.t) : recPend(x) || !REC.includes(x) ? '⏳ Por llegar (sin controlar)' : 'En el centro';
+  modal('<div style="font-size:20px;font-weight:800">¿Llegó este paquete?</div><div class="n" style="font:600 18px ui-monospace,monospace;margin:8px 0">' + numLindo(id) + '</div>' +
+    '<div class="mut">' + esc(prov) + (NOMBRES[id] ? ' · ' + esc(NOMBRES[id]) : '') + '</div><div style="margin:6px 0 14px;font-weight:700">Ahora: ' + ahora + '</div>' +
+    '<button class="big ok" data-m="si">✓ Llegó · está acá</button>' +
+    '<button class="big" data-m="no2" style="margin-top:8px;background:#c62828;color:#fff">✕ No llegó</button>' +
+    '<div class="mut" style="margin:8px 0">✕ No llegó lo suma a ⏳ Por llegar y a Controlar, para escanearlo cuando llegue.</div>' +
+    '<button class="big sec" data-m="no">Cancelar</button>', async (q) => {
+    if (q !== 'si' && q !== 'no2') return;
+    const t = Date.now();
+    try {
+      if (q === 'si') { await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] }); CTL[id] = { e: 'ok', t, p: x.prov || '' }; }
+      else { await api('places/ctl', { noLlego: [{ id, prov: x.prov || '' }] }); CTL[id] = { e: 'falta', t, p: x.prov || '' }; }
+      if (VJ && !VJ.esp.some(e => e.id === id) && q === 'no2' && REC.includes(x) && provDe(x) === VJ.prov) { VJ.esp.push({ id, t: x.t || 0 }); guardarVj(); }
+      pintarRec(); sonar(true); if (desdePorLl) verPorLlegar();
+    } catch (e) { alert('No se pudo: ' + e.message); }
   });
   frenarDobleToque();
 }
@@ -1476,7 +1484,8 @@ function scMostrar(cl, html) {
   clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
 }
 // lo que hay que controlar de un proveedor = lo suyo que vino por PDF y todavía no está ✓ (los que faltaron antes siguen contando)
-function pendientesDe(prov) { return REC.filter(r => /^\d{11}$/.test(r.id) && provDe(r) === prov && (r.id in NOMBRES) && !(CTL[r.id] && CTL[r.id].e === 'ok')); }
+const recPend = (r) => /^\d{11}$/.test(r.id) && ((r.id in NOMBRES) || (CTL[r.id] && CTL[r.id].e === 'falta')) && !(CTL[r.id] && CTL[r.id].e === 'ok');
+function pendientesDe(prov) { return REC.filter(r => provDe(r) === prov && recPend(r)); }
 function nuevoViaje(prov) {
   if (SC && SC.flex) VJ = { tipo: 'flex', prov, inicio: Date.now(), esp: pendientesFlex(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
   else VJ = { prov, inicio: Date.now(), esp: pendientesDe(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
