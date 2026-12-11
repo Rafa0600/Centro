@@ -501,7 +501,7 @@ function pintarTandas() {
   const L = REC.filter(x => (!recFiltro || provDe(x) === recFiltro) && (!recBusca || x.id.includes(recBusca)));
   if (!L.length) { $('#recTandas').innerHTML = '<div class="card"><div class="vacio">' + (REC.length ? 'Nada con ese filtro.' : tab === 'cen' ? 'No queda nada en el centro.' : 'Todavía no se recibió nada este día.') + '</div></div>'; return; }
   const ts = tandas(L);
-  $('#recTandas').innerHTML = ts.map((g, i) => {
+  $('#recTandas').innerHTML = (tab === 'cen' && recFiltro && !recBusca ? barraMasivo(masivoLista().length) : '') + ts.map((g, i) => {
     const clave = g.desde + '';
     const abierta = recAbiertas.has(clave) || (i === 0 && !recAbiertas.size) || !!recBusca;
     const c = new Map(); g.items.forEach(x => { const k = provDe(x); c.set(k, (c.get(k) || 0) + 1); });
@@ -657,7 +657,7 @@ function pintarFlexLista() {
       (L.length ? '<button class="big" id="fxRet" style="margin-top:6px;background:#1e293b;color:#fff">🏍 Retira cadete · escanear lo que se lleva</button>' +
         '<button class="btn" id="fxSal" style="width:100%;margin-top:6px;padding:10px">o elegir de la lista</button>' : '');
   }
-  $('#recTandas').innerHTML = html;
+  $('#recTandas').innerHTML = (recFiltro && !q && est !== 'sal' ? barraMasivo(masivoLista().length) : '') + html;
   if ($('#fxSal')) $('#fxSal').onclick = verDespachar;
   if ($('#fxRet')) $('#fxRet').onclick = () => abrirScan('retiro');
 }
@@ -1315,6 +1315,54 @@ function cobroFlex(ids) {
 }
 const cobroTxt = (c) => ['caba', 'c1', 'c2', 'c3'].filter(z => c.zonas[z]).map(z => ZN[z][0] + ' ' + c.zonas[z] + ' x ' + plata(c.precios[z])).join(' · ');
 const nomFlex = (id) => { const x = FLEX.find(f => f.id === id); return x ? (x.dest || '') + ' · ' + (ZN[x.zona || ''] || ZN[''])[0] : ''; };
+
+/* ---------- TODOS JUNTOS: ✓ Llegaron todos / ✕ No llegó ninguno / ↺ Desmarcar (solo el proveedor elegido) ---------- */
+function masivoLista() {
+  if (!recFiltro) return [];
+  return RMODO === 'flex' ? FLEX.filter(x => x.prov === recFiltro && !x.sal)
+    : REC.filter(x => /^\d{11}$/.test(x.id) && provDe(x) === recFiltro);
+}
+function barraMasivo(n) {
+  if (!n) return '';
+  return '<div class="card" id="masivo" style="padding:10px 12px"><div style="font-size:13px;margin-bottom:6px"><b>' + esc(recFiltro) + '</b> · ' + n + ' paquetes · <span class="mut">todos juntos:</span></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    '<button class="btn" data-masivo="ok" style="flex:1;padding:9px;background:#dcfce7;color:#166534;font-weight:800">✓ Llegaron todos</button>' +
+    '<button class="btn" data-masivo="no" style="flex:1;padding:9px;background:#fee2e2;color:#b91c1c;font-weight:800">✕ No llegó ninguno</button>' +
+    '<button class="btn" data-masivo="quitar" style="flex:1;padding:9px">↺ Desmarcar todos</button></div>' +
+    '<div class="mut" style="font-size:12px;margin-top:6px">Después podés cambiar cada paquete a mano tocándolo.</div></div>';
+}
+async function masivo(acc, btn) {
+  const flex = RMODO === 'flex', L = masivoLista(), prov = recFiltro;
+  if (!L.length) return;
+  const tit = { ok: '✓ LLEGARON TODOS', no: '✕ NO LLEGÓ NINGUNO', quitar: '↺ DESMARCAR TODOS' }[acc];
+  const ayuda = { ok: 'Quedan como recibidos (en el centro).', no: 'Se suman a ⏳ Por llegar y a Controlar.', quitar: 'Vuelven a "sin controlar", para marcarlos uno por uno.' }[acc];
+  if (!confirm(tit + '\n' + prov + ' · ' + L.length + ' paquetes\n\n' + ayuda + '\n\n¿Seguro?')) return;
+  const bs = [...document.querySelectorAll('[data-masivo]')]; bs.forEach(b => b.disabled = true);
+  const t = Date.now(), PASO = 400;
+  try {
+    for (let i = 0; i < L.length; i += PASO) {
+      const parte = L.slice(i, i + PASO);
+      if (btn) btn.textContent = '⏳ ' + Math.min(i + PASO, L.length) + ' de ' + L.length;
+      if (flex) {
+        const idsP = parte.map(x => x.id);
+        await api('places/flex', { accion: 'ctl', [acc === 'ok' ? 'ok' : acc === 'no' ? 'noLlego' : 'limpiar']: idsP });
+        parte.forEach(x => { x.estado = acc === 'ok' ? 'ok' : acc === 'no' ? 'falta' : ''; x.tc = acc === 'quitar' ? 0 : t; if (acc !== 'ok') x.venta = null; });
+      } else {
+        const body = acc === 'ok' ? { ok: parte.map(x => ({ id: x.id, prov: x.prov || '', t })) }
+          : acc === 'no' ? { noLlego: parte.map(x => ({ id: x.id, prov: x.prov || '' })) } : { quitar: parte.map(x => ({ id: x.id })) };
+        await api('places/ctl', body);
+        parte.forEach(x => { if (acc === 'quitar') delete CTL[x.id]; else CTL[x.id] = { e: acc === 'ok' ? 'ok' : 'falta', t, p: x.prov || '' }; });
+        if (acc === 'no' && VJ && VJ.prov === prov) { parte.forEach(x => { if (!VJ.esp.some(e => e.id === x.id)) VJ.esp.push({ id: x.id, t: x.t || 0 }); }); guardarVj(); }
+      }
+    }
+    sonar(true);
+  } catch (e) { alert('Se cortó a mitad: ' + e.message + '\nVolvé a tocar el botón para terminar (lo ya hecho queda).'); }
+  if (flex) { pintarFlex(); cargarFlex(); } else pintarRec();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-masivo]'); if (!b || b.disabled) return;
+  e.stopPropagation(); masivo(b.dataset.masivo, b);
+}, true);
 
 /* ---------- ✓ CONTROLAR / ↩ DESCONTROLAR (igual que 📦 Controlar del Lector QR) ---------- */
 function tocarCtl(id, provDado, desdePorLl) {
