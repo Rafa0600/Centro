@@ -116,6 +116,11 @@
   .rango { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .rango button { flex:1; border:2px solid #cbd5e1; background:#fff; border-radius:10px; padding:7px 4px; font:700 12px system-ui; cursor:pointer; }
   .rango button.on { background:#1e293b; color:#fff; border-color:#1e293b; }
+  .prz { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:6px; width:100%; }
+  .prz label { display:flex; flex-direction:column; font:700 11px system-ui; color:var(--mut); min-width:0; }
+  .prz input { width:100%; min-width:0; box-sizing:border-box; padding:7px 4px; border:1px solid #cbd5e1; border-radius:8px; font:700 15px system-ui; text-align:center; color:#0f172a; }
+  .plg summary { cursor:pointer; padding:10px 2px; border-bottom:1px solid var(--bd); font-weight:700; list-style:none; display:flex; gap:8px; align-items:center; }
+  .plg .it2 { display:flex; gap:8px; padding:6px 4px; border-bottom:1px solid #f1f5f9; font-size:14px; }
   .dsz, .dsr { display:flex; gap:10px; align-items:center; padding:9px 2px; border-bottom:1px solid var(--bd); cursor:pointer; }
   .dsz { background:#f8fafc; font-weight:700; position:sticky; top:0; z-index:1; }
   .dsz input, .dsr input { width:22px; height:22px; flex:0 0 auto; }
@@ -418,6 +423,21 @@ function tandas(L) {
   }
   return out;
 }
+let PORLL = null, PORLL_T = 0;
+async function verPorLlegar() {
+  modal('<div class="vacio">Cargando…</div>', () => {});
+  try { PORLL = await api('places/porllegar'); PORLL_T = Date.now(); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  const G = {}; PORLL.lista.forEach(x => { (G[x.usuario] = G[x.usuario] || []).push(x); });
+  const us = Object.keys(G).sort((a, b) => G[b].length - G[a].length);
+  modal('<div style="font-size:20px;font-weight:800">⏳ Por llegar · ' + PORLL.lista.length + '</div><div class="mut">Lo que cada acceso escaneó o mandó por PDF (últimos 3 días) y todavía no está en el centro. Tocá uno para ver el detalle.</div>' +
+    '<div class="lista-m" style="max-height:62vh;margin-top:8px">' + (us.length ? us.map(u => { const L = G[u].sort((a, b) => b.t - a.t), pv = L[0].provs.join(', ');
+      return '<details class="plg"><summary>👤 <span style="flex:1;min-width:0">' + esc(u) + (pv ? ' <span class="mut">· ' + esc(pv) + '</span>' : '') + '</span><b style="font-size:18px">' + L.length + '</b></summary>' +
+        L.map(x => '<div class="it2"><span style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.nom || '') + '</span>' +
+          '<span class="mut">' + (x.origen === 'pdf' ? '📄' : '📱') + ' ' + diaTxt(x.t) + ' ' + hhmm(x.t) + '</span>' + (x.falta ? ' <b style="color:var(--mal)">faltó</b>' : '') + '</div>').join('') + '</details>'; }).join('')
+      : '<div class="vacio">No hay nada por llegar ✓</div>') + '</div>' +
+    '<button class="big ok" id="plCtl" style="margin-top:10px">🔫 Controlar lo que trae</button><button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+  $('#plCtl').onclick = () => { $('#modal').style.display = 'none'; modalAbierto = false; abrirScan(); };
+}
 function pintarRec() {
   if (tab === 'cen' && RMODO === 'flex') return pintarFlex();
   const fecha = new Date(inicioDia(recDia));
@@ -441,6 +461,7 @@ function pintarRec() {
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
         (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>' + '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>'
             : '<button class="big ok" id="btnScan" style="margin-top:10px">' + (scModo() === 'lector' ? '🔫 Controlar con lector' : '📷 Controlar con cámara') + '</button>') +
+        '<button class="big" id="btnPorLl" style="margin-top:8px;background:#fff7ed;color:#9a3412;border:2px solid #fdba74">⏳ Por llegar' + (PORLL ? ' · ' + PORLL.lista.length : '') + '<small style="display:block;font-weight:600;font-size:12px">lo que escanearon los proveedores y todavía no trajeron</small></button>' +
         '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   } else
@@ -452,6 +473,8 @@ function pintarRec() {
     '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
   if ($('#actYa')) $('#actYa').onclick = async () => { await pedirActualizar(true); cargarRec(); };
   if ($('#btnScan')) $('#btnScan').onclick = abrirScan;
+  if ($('#btnPorLl')) $('#btnPorLl').onclick = verPorLlegar;
+  if (tab === 'cen' && Date.now() - PORLL_T > 60000) { PORLL_T = Date.now(); api('places/porllegar').then(j => { const antes = PORLL ? PORLL.lista.length : -1; PORLL = j; if (j.lista.length !== antes && $('#btnPorLl')) pintarRec(); }).catch(() => {}); }
   if ($('#btnReps')) $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
@@ -500,7 +523,7 @@ let RMODO = ls.get('cen-rmodo', 'colecta');                // "En el centro": Co
 let FLEX = ls.get('cen-flex', []), FLEX_P = ls.get('cen-flex-p', { caba: 5500, c1: 5700, c2: 5900, c3: 9500 });
 let FLEX_T = ls.get('cen-flex-t', null), FLEX_CLI = ls.get('cen-flex-cli', {}), FLEX_CU = ls.get('cen-flex-cu', []), CADETES = ls.get('cen-cadetes', []);
 const cadNom = (id) => (CADETES.find(c => c.id === id) || {}).nombre || (id ? 'cadete' : 'sin cadete');
-const TARIFA = { may: 'Mayorista', min: 'Minorista' };
+const TARIFA = { may: 'Mayorista', min: 'Minorista', per: 'Precio propio' };
 // precio de venta de un envío: el que quedó fijo al llegar o, si todavía no llegó, el de la tarifa de su cliente
 function costoFx(x) {
   if (x.costo != null) return x.costo;
@@ -511,8 +534,19 @@ const ganTxt = (n) => '<span class="gan" style="' + (n < 0 ? 'color:var(--mal)' 
 function precioFx(x) {
   if (x.venta != null) return x.venta;
   const t = FLEX_T && FLEX_T[x.zona]; if (!t) return FLEX_P[x.zona] || 0;
-  return (FLEX_CLI[x.cliente] || {}).tarifa === 'may' ? t.may : t.min;
+  return precioCli(FLEX_CLI[x.cliente], x.zona);
 }
+// precio de un cliente en una zona: el suyo propio si tiene, si no mayorista / minorista
+function precioCli(c, z) {
+  c = c || {}; const t = FLEX_T && FLEX_T[z]; if (!t) return FLEX_P[z] || 0;
+  if (c.tarifa === 'per' && c.precios && +c.precios[z] > 0) return +c.precios[z];
+  return c.tarifa === 'may' ? t.may : t.min;
+}
+// cuadritos para el precio propio de un cliente (CABA / 1er / 2do / 3er)
+function preciosInputs(id, c) {
+  return '<div class="prz" data-prid="' + esc(id) + '">' + ['caba', 'c1', 'c2', 'c3'].map(z => '<label><span>' + ZN[z][0] + '</span><input inputmode="numeric" data-prz="' + z + '" value="' + Number(precioCli(c, z)).toLocaleString('es-AR') + '"></label>').join('') + '</div>';
+}
+const leerPrecios = (box) => { const o = {}; box.querySelectorAll('[data-prz]').forEach(i => { o[i.dataset.prz] = +i.value.replace(/\D/g, '') || 0; }); return o; };
 const ZN = { caba: ['CABA', '#dcfce7', '#166534'], c1: ['1er cordón', '#ffedd5', '#9a3412'], c2: ['2do cordón', '#e0f2fe', '#075985'], c3: ['3er cordón', '#ecfccb', '#3f6212'], '': ['Sin zona', '#fef3c7', '#92400e'] };
 const plata = (n) => '$' + Number(n || 0).toLocaleString('es-AR');
 const znChip = (z) => { const v = ZN[z || ''] || ZN['']; return '<span class="zn" style="background:' + v[1] + ';color:' + v[2] + '">' + v[0] + '</span>'; };
@@ -996,17 +1030,26 @@ async function verCuenta(c) {
 function verClientes() {
   const ids = [...new Set(FLEX_CU.map(x => x.cliente).concat(Object.keys(FLEX_CLI)))].filter(Boolean);
   const L = ids.map(id => { const cu = FLEX_CU.find(x => x.cliente === id) || { cliente: id, prov: '' }; const cl = FLEX_CLI[id] || {};
-    return { id, nombre: nombreCli(Object.assign({}, cu, { alias: cl.alias || cu.alias })), tarifa: cl.tarifa || cu.tarifa || 'min', alias: cl.alias || '', suelto: /^(s\d+$|@)/.test(id) }; })
+    return { id, nombre: nombreCli(Object.assign({}, cu, { alias: cl.alias || cu.alias })), tarifa: cl.tarifa || cu.tarifa || 'min', alias: cl.alias || '', suelto: /^(s\d+$|@)/.test(id), cl }; })
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
-  modal('<div style="font-size:20px;font-weight:800">👥 Clientes Flex</div><div class="mut">La tarifa de cada uno. Se guarda sola al cambiarla.</div>' +
+  modal('<div style="font-size:20px;font-weight:800">👥 Clientes Flex</div><div class="mut">Mayorista, Minorista o un precio propio para cada uno (no toca a los demás).</div>' +
     '<div class="lista-m" style="max-height:60vh;margin-top:8px">' + (L.length ? L.map(x => '<div class="mov" style="align-items:center;flex-wrap:wrap"><div style="flex:1 1 140px;min-width:0">' +
       (x.suelto ? '<input data-cal="' + esc(x.id) + '" value="' + esc(x.alias) + '" placeholder="' + esc(x.nombre) + '" style="width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-weight:700">'
         : '<b>' + esc(x.nombre) + '</b>') + '</div>' +
-      '<select data-ctar="' + esc(x.id) + '" style="flex:0 0 auto;padding:6px;border-radius:8px;font-weight:700">' + ['min', 'may'].map(k => '<option value="' + k + '"' + (x.tarifa === k ? ' selected' : '') + '>' + TARIFA[k] + '</option>').join('') + '</select></div>').join('')
+      '<select data-ctar="' + esc(x.id) + '" style="flex:0 0 auto;padding:6px;border-radius:8px;font-weight:700">' + ['min', 'may', 'per'].map(k => '<option value="' + k + '"' + (x.tarifa === k ? ' selected' : '') + '>' + TARIFA[k] + '</option>').join('') + '</select>' + (x.tarifa === 'per' ? preciosInputs(x.id, x.cl) + '<button class="btn" data-cpg="' + esc(x.id) + '" style="margin-top:6px">💾 Guardar precios de ' + esc(x.nombre) + '</button>' : '') + '</div>').join('')
       : '<div class="vacio">Todavía no hay clientes.</div>') + '</div>' +
     '<div id="cliMsg" class="mut" style="min-height:18px;margin-top:6px"></div><button class="big sec" data-m="no">Cerrar</button>', () => cargarFlex());
   const guardar = async (b) => { try { await api('places/flex', b); $('#cliMsg').textContent = '✓ Guardado'; $('#cliMsg').style.color = 'var(--ok)'; } catch (e) { $('#cliMsg').textContent = 'No se pudo: ' + e.message; } };
-  document.querySelectorAll('[data-ctar]').forEach(sl => sl.onchange = () => { FLEX_CLI[sl.dataset.ctar] = Object.assign(FLEX_CLI[sl.dataset.ctar] || {}, { tarifa: sl.value }); guardar({ accion: 'cliente', id: sl.dataset.ctar, tarifa: sl.value }); });
+  document.querySelectorAll('[data-cpg]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.cpg, pr = leerPrecios(document.querySelector('[data-prid="' + CSS.escape(id) + '"]'));
+    if (['caba', 'c1', 'c2', 'c3'].some(z => !pr[z])) return alert('Poné el precio de las 4 zonas.');
+    FLEX_CLI[id] = Object.assign(FLEX_CLI[id] || {}, { tarifa: 'per', precios: pr }); await guardar({ accion: 'cliente', id, tarifa: 'per', precios: pr });
+  });
+  document.querySelectorAll('.prz input').forEach(i => miles(i));
+  document.querySelectorAll('[data-ctar]').forEach(sl => sl.onchange = async () => {
+    const id = sl.dataset.ctar;
+    if (sl.value === 'per') { const pr = {}; ['caba', 'c1', 'c2', 'c3'].forEach(z => { pr[z] = precioCli(FLEX_CLI[id], z); }); FLEX_CLI[id] = Object.assign(FLEX_CLI[id] || {}, { tarifa: 'per', precios: pr }); await guardar({ accion: 'cliente', id, tarifa: 'per', precios: pr }); verClientes(); return; }
+    FLEX_CLI[id] = Object.assign(FLEX_CLI[id] || {}, { tarifa: sl.value }); guardar({ accion: 'cliente', id: sl.dataset.ctar, tarifa: sl.value }); });
   document.querySelectorAll('[data-cal]').forEach(i => i.onchange = () => guardar({ accion: 'cliente', id: i.dataset.cal, alias: i.value.trim() }));
 }
 
@@ -2171,6 +2214,7 @@ function formAcceso(m, a) {
     '<label class="t">Qué puede hacer</label><div class="perm"><div>👁 Ver sus paquetes<small>Siempre: llegaron ✓ / faltan / sin controlar</small></div><span class="mut">siempre</span></div>' +
     PERMS.map(([k, t, d]) => '<div class="perm"><div>' + t + '<small>' + d + '</small></div><label class="sw"><input type="checkbox" data-p="' + k + '"' + (perm[k] ? ' checked' : '') + '><i></i></label></div>' +
       (k === 'pdf' ? '<div id="frm" class="rems"></div>' : '') +
+      (k === 'flex' ? '<div id="ftarBox" class="rems"></div>' : '') +
       '').join('') +
     '<div class="acts" style="margin-top:14px"><button class="btn" data-f="volver">← Volver</button><span style="flex:1"></span><button class="btn" style="background:var(--ok);color:#fff;border-color:var(--ok)" data-f="ok">' + (a ? 'Guardar' : 'Crear y ver la clave') + '</button></div></div>';
   const pintarPick = () => {
@@ -2208,21 +2252,38 @@ function formAcceso(m, a) {
     box.querySelector('[data-rr=mas]').onclick = mas;
     box.querySelector('#fr').onkeydown = (e) => { if (e.key === 'Enter') mas(); };
   };
-  c.querySelector('#fb').oninput = pintarPick; pintarPick(); pintarRems();
-  c.querySelectorAll('[data-p]').forEach(i => i.onchange = () => { perm[i.dataset.p] = i.checked; pintarRems(); });
+  // precio Flex de este cliente (mayorista / minorista / propio)
+  let tarSel = ((a && FLEX_CLI[a.usuario]) || {}).tarifa || 'min';
+  const pintarTar = () => {
+    const box = c.querySelector('#ftarBox'); box.style.display = perm.flex ? '' : 'none';
+    const cl = Object.assign({}, (a && FLEX_CLI[a.usuario]) || {}, { tarifa: tarSel });
+    box.innerHTML = '<div class="mut" style="margin-bottom:6px"><b>💲 Precio Flex de este cliente</b></div><div class="rango" style="margin-top:0">' +
+      ['min', 'may', 'per'].map(k => '<button type="button" data-ft="' + k + '"' + (tarSel === k ? ' class="on"' : '') + '>' + TARIFA[k] + '</button>').join('') + '</div>' +
+      (tarSel === 'per' ? preciosInputs('nuevo', cl) : '<div class="mut" style="margin-top:6px">' + ['caba', 'c1', 'c2', 'c3'].map(z => ZN[z][0] + ' ' + plata(precioCli(cl, z))).join(' · ') + '</div>');
+    box.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { tarSel = b.dataset.ft; pintarTar(); });
+    box.querySelectorAll('.prz input').forEach(i => miles(i));
+  };
+  c.querySelector('#fb').oninput = pintarPick; pintarPick(); pintarRems(); pintarTar();
+  c.querySelectorAll('[data-p]').forEach(i => i.onchange = () => { perm[i.dataset.p] = i.checked; pintarRems(); pintarTar(); });
   c.querySelector('[data-f=volver]').onclick = () => pintarAjustes(m);
   c.querySelector('[data-f=ok]').onclick = async () => {
     const usuario = a ? a.usuario : (c.querySelector('#fu').value || '').trim().toLowerCase();
     if (!usuario) return alert('Poné un usuario.');
+    if (perm.flex && tarSel === 'per' && ['caba', 'c1', 'c2', 'c3'].some(z => !leerPrecios(c.querySelector('#ftarBox'))[z])) return alert('Poné el precio Flex de las 4 zonas.');
     if (perm.pdf && !rems.size) return alert('Con "Subir PDF" hace falta al menos un Seller ID (el "Remitente #…" de la etiqueta).');
     try {
       const r = await api('places/cuentas', { accion: a ? 'guardar' : 'crear', usuario, provs: [...sel], permisos: perm, remits: [...rems] });
-      if (perm.flex && c.querySelector('#ftar')) { await api('places/flex', { accion: 'cliente', id: usuario, tarifa: c.querySelector('#ftar').value }); FLEX_CLI[usuario] = Object.assign(FLEX_CLI[usuario] || {}, { tarifa: c.querySelector('#ftar').value }); }
+      if (perm.flex) {
+        const b = { accion: 'cliente', id: pvNormC(usuario), tarifa: tarSel };
+        if (tarSel === 'per') b.precios = leerPrecios(c.querySelector('#ftarBox'));
+        await api('places/flex', b); FLEX_CLI[b.id] = Object.assign(FLEX_CLI[b.id] || {}, { tarifa: tarSel }, b.precios ? { precios: b.precios } : {});
+      }
       AJ = await api('places/cuentas'); pintarAjustes(m);
       if (!a) { const nuevo = AJ.cuentas.find(x => x.usuario === usuario); if (nuevo && confirm('Acceso creado.\n\nUsuario: ' + usuario + '\nClave: ' + r.clave + '\n\n¿Pasárselo ahora?')) pasarAcceso(nuevo); }
     } catch (e) { alert(e.message); }
   };
 }
+const pvNormC = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 async function pasarAcceso(a) {
   const txt = 'Hola! Desde acá ves tus paquetes en el Centro de Envío Más Que Blanco (cuáles llegaron, cuáles faltan):\n' + PV_URL +
     '\nUsuario: ' + a.usuario + '\nClave: ' + a.clave;
