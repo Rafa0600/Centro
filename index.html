@@ -2310,6 +2310,17 @@ setTimeout(revisarCompartidos, 800);
     if (firma(t) !== mia && (!PDF && !SC && !modalAbierto && !document.querySelector('.aj'))) location.reload();
   });
 })();
+
+// Mac de Simón (Hammerspoon): mientras la pantalla de escanear está abierta, el título de la pestaña
+// lleva "[LECTOR]" → el lector escribe acá. Cerrada (Terminar control / Cancelar) → salta a Places.
+(function () {
+  const BASE = document.title.replace(/^\[LECTOR\] /, '');
+  setInterval(() => {
+    const sc = document.getElementById('scan');
+    const t = (sc && !sc.hidden) ? '[LECTOR] ' + BASE : BASE;
+    if (document.title !== t) document.title = t;
+  }, 300);
+})();
 </script>
 </body>
 </html>
