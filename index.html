@@ -2324,11 +2324,15 @@ setTimeout(revisarCompartidos, 800);
 // lleva "[LECTOR]" → el lector escribe acá. Cerrada (Terminar control / Cancelar) → salta a Places.
 (function () {
   const BASE = document.title.replace(/^\[LECTOR\] /, '');
-  setInterval(() => {
+  const poner = () => {
     const sc = document.getElementById('scan');
     const t = (sc && !sc.hidden) ? '[LECTOR] ' + BASE : BASE;
     if (document.title !== t) document.title = t;
-  }, 300);
+  };
+  setInterval(poner, 300);
+  // al instante cuando se abre/cierra la pantalla de la pistola (sin esperar los 300 ms)
+  const sc0 = document.getElementById('scan');
+  if (sc0) new MutationObserver(poner).observe(sc0, { attributes: true, attributeFilter: ['hidden'] });
 })();
 </script>
 </body>
