@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ffe600">
-<title>Centro de envío</title>
+<title>Centro de Envío Más Que Blanco</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
@@ -256,7 +256,7 @@
 </head>
 <body>
 <header>
-  <div class="top"><b>🏬 Centro</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Clave">⚙</button></div>
+  <div class="top"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🏬 Más Que Blanco</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Clave">⚙</button></div>
 </header>
 <nav>
   <button data-tab="cen" class="on"><span>📦</span>En el centro</button>
@@ -312,7 +312,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 // el repo es público: la clave NO va en el código; se pide una vez y queda guardada
 const clave = () => ls.get('cen-clave', '') || ls.get('flt-clave', '');
 function pedirClave(msg) {
-  const k = prompt(msg || 'Clave del Centro de envío (la misma del Lector QR). Se pide una sola vez:');
+  const k = prompt(msg || 'Clave del Centro de Envío Más Que Blanco (la misma del Lector QR). Se pide una sola vez:');
   if (k && k.trim()) { ls.set('cen-clave', k.trim()); return true; }
   return false;
 }
@@ -439,7 +439,7 @@ function pintarRec() {
         '<div class="kpis"><div class="kpi"><b>' + ks.filter(k => k !== 'Sin proveedor' && k !== 'Devoluciones').length + '</b><span>proveedores</span></div>' +
           '<div class="kpi"><b>' + (viejo && viejo.t ? (diasAtras(viejo.t) ? diaTxt(viejo.t).replace(/^\S+ (?=\d)/, '') : hhmm(viejo.t)) : '—') + '</b><span>el más viejo</span></div>' +
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
-        (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>'
+        (VJ ? '<button class="big ok" id="btnScan" style="margin-top:10px;background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + ' Seguir control · ' + esc(VJ.prov) + ' (' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + ')</button>' + '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>'
             : '<button class="big ok" id="btnScan" style="margin-top:10px">' + (scModo() === 'lector' ? '🔫 Controlar con lector' : '📷 Controlar con cámara') + '</button>') +
         '<div style="text-align:center;margin-top:6px"><a href="#" id="btnReps" style="font-size:13px;color:var(--az)">🗂 Reportes de controles</a></div>' +
         '<input type="search" id="recBusca" placeholder="🔍 Últimos 4 dígitos" value="' + esc(recBusca) + '" style="margin-top:10px" inputmode="numeric">';
@@ -552,6 +552,7 @@ function pintarFlex() {
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
       '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>paquetes sueltos + zona</small></button></div>' +
+    (VJ ? '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>' : '') +
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
   if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
@@ -692,7 +693,7 @@ async function verCadetes() {
   document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const c = de(b.dataset.ca); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, activo: !c.activo }); });
   document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { const c = de(b.dataset.cb); op({ op: 'borrar', id: c.id }, '¿Borrar a ' + c.nombre + '? Lo que ya se llevó queda guardado.'); });
   document.querySelectorAll('[data-cm]').forEach(b => b.onclick = async () => {
-    const c = de(b.dataset.cm), t = 'Tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
+    const c = de(b.dataset.cm), t = 'Centro de Envío Más Que Blanco · tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
     try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); alert('Copiado ✓'); } } catch (_) {}
   });
 }
@@ -890,7 +891,7 @@ function cadetePdf(r, jsPDF) {
   const zn = (z) => limpio((ZN[z || ''] || ZN[''])[0]);
   const ft = (t) => new Date(t).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
   let y, pag = 1;
-  const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Mikra · Centro de envio · pagina ' + pag, M, H - 8); };
+  const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Centro de Envío Más Que Blanco · página ' + pag, M, H - 8); };
   doc.setFillColor(194, 65, 12); doc.rect(0, 0, W, 28, 'F');
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(limpio('Envios Flex - ' + (r.nombre || 'Cadete')), M, 13);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio('Del ' + r.per + '  ·  ' + r.envios.length + ' envios'), M, 21);
@@ -1060,7 +1061,7 @@ function cuentaPng(c, m, pagoNuevo, dias) {
     y += h;
   });
   if (!movs.length) txt('Sin movimientos en el período.', W / 2, y + 50, '500 30px system-ui', '#64748b', 'center');
-  txt('Mikra · Centro de envío', W / 2, H - 45, '600 28px system-ui', '#94a3b8', 'center');
+  txt('Centro de Envío Más Que Blanco', W / 2, H - 45, '600 28px system-ui', '#94a3b8', 'center');
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 let PAGO_NUEVO = null;
@@ -1573,6 +1574,15 @@ async function confirmarRetiro() {
   } catch (e) { alert('No se pudo guardar: ' + e.message + '\nProbá de nuevo (lo escaneado sigue en pantalla).'); }
   finally { btn.disabled = false; btn.textContent = '✅ Confirmar retiro'; }
 }
+// "Seguir control" de otro: largar ese control y elegir a quién controlar
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.vjCambiar'); if (!a || !VJ) return; e.preventDefault();
+  const n = Object.keys(VJ.ok).length + VJ.otros.length;
+  if (n && !confirm('¿Dejar el control de ' + VJ.prov + '?\nSe pierde lo escaneado (' + n + '): no se guardó nada todavía.')) return;
+  VJ = null; ls.set('cen-viaje', null);
+  if (RMODO === 'flex' && typeof pintarFlex === 'function') pintarFlex(); else pintarRec();
+  abrirScan();
+});
 $('#scCan').onclick = () => {
   if (SC && SC.ret) { if (!SC.retL.length || confirm('¿Cancelar el retiro? No se guarda nada.')) cerrarScan(); return; }
   if (!VJ || (SC && SC.alta)) { cerrarScan(); return; }
@@ -1646,7 +1656,7 @@ function repPdf(r, jsPDF) {
   const fecha = f.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' ' + String(f.getHours()).padStart(2, '0') + ':' + String(f.getMinutes()).padStart(2, '0');
   const limpio = (t) => String(t || '').replace(/[^\x20-\x7E -ÿ]/g, '').trim();   // la fuente del PDF no tiene emojis
   let y = 0, pag = 1;
-  const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Mikra · Centro de envío' + (pag > 1 || r.faltan.length > 25 ? '   ·   página ' + pag : ''), M, H - 8); };
+  const pie = () => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184); doc.text('Centro de Envío Más Que Blanco' + (pag > 1 || r.faltan.length > 25 ? '   ·   página ' + pag : ''), M, H - 8); };
   const nueva = () => { pie(); doc.addPage(); pag++; y = M + 4; };
   // encabezado
   doc.setFillColor(13, 71, 161); doc.rect(0, 0, W, 28, 'F');
@@ -1742,7 +1752,7 @@ function repImagen(r) {
     g.fillStyle = '#9a3412'; g.font = '800 20px system-ui,sans-serif'; g.fillText('➕ Trajo además (' + r.agregados.length + ')', pad, y + 10); y += 38;
     r.agregados.forEach(o => { g.fillStyle = '#334155'; g.font = '600 18px system-ui,sans-serif'; g.fillText(corto(o.id + (o.nom ? '  ·  ' + o.nom : '') + (o.prov && o.prov !== r.prov ? '  (' + o.prov + ')' : ''), W - pad * 2 - 8), pad + 8, y); y += 32; });
   }
-  g.fillStyle = '#94a3b8'; g.font = '500 13px system-ui,sans-serif'; g.fillText('Mikra · Centro de envío', pad, H - 18);
+  g.fillStyle = '#94a3b8'; g.font = '500 13px system-ui,sans-serif'; g.fillText('Centro de Envío Más Que Blanco', pad, H - 18);
   return new Promise(res => cv.toBlob(res, 'image/png'));
 }
 function verReporte(r) {
@@ -2156,7 +2166,7 @@ function formAcceso(m, a) {
   const nombres = [...new Set([...AJ.nombres, ...sel])];
   c.innerHTML = '<div class="acc form"><b style="font-size:16px">' + (a ? '✏️ ' + esc(a.usuario) : '＋ Acceso nuevo') + '</b>' +
     (a ? '' : '<label class="t">Usuario (con esto entra)</label><input type="text" id="fu" placeholder="ej. greenolive" autocapitalize="none">') +
-    '<label class="t">Qué proveedores ve (los suyos: puede tener varios nombres)</label><input type="search" id="fb" placeholder="🔎 buscar">' +
+    '<label class="t">Proveedor (opcional: puede no tener ninguno)</label><input type="search" id="fb" placeholder="🔎 buscar o escribir uno nuevo">' +
     '<div class="pick" id="fp"></div>' +
     '<label class="t">Qué puede hacer</label><div class="perm"><div>👁 Ver sus paquetes<small>Siempre: llegaron ✓ / faltan / sin controlar</small></div><span class="mut">siempre</span></div>' +
     PERMS.map(([k, t, d]) => '<div class="perm"><div>' + t + '<small>' + d + '</small></div><label class="sw"><input type="checkbox" data-p="' + k + '"' + (perm[k] ? ' checked' : '') + '><i></i></label></div>' +
@@ -2167,7 +2177,10 @@ function formAcceso(m, a) {
     const q = (c.querySelector('#fb').value || '').toLowerCase();
     c.querySelector('#fp').innerHTML = nombres.filter(n => sel.has(n) || !q || n.toLowerCase().includes(q))
       .sort((x, y) => (sel.has(y) - sel.has(x)) || x.localeCompare(y, 'es'))
-      .map(n => '<span class="' + (sel.has(n) ? 'on' : '') + '" data-n="' + esc(n) + '">' + (sel.has(n) ? '✓ ' : '') + esc(n) + '</span>').join('') || '<span class="mut">No hay con ese nombre</span>';
+      .map(n => '<span class="' + (sel.has(n) ? 'on' : '') + '" data-n="' + esc(n) + '">' + (sel.has(n) ? '✓ ' : '') + esc(n) + '</span>').join('') +
+      (q && !nombres.some(n => n.toLowerCase() === q) ? '<span data-nuevo="1" style="border-style:dashed">＋ Agregar «' + esc(c.querySelector('#fb').value.trim()) + '»</span>' : '');
+    const nv = c.querySelector('[data-nuevo]');
+    if (nv) nv.onclick = () => { const n = c.querySelector('#fb').value.trim(); if (!n) return; nombres.push(n); sel.add(n); c.querySelector('#fb').value = ''; pintarPick(); pintarRems(); };
     c.querySelectorAll('[data-n]').forEach(s => s.onclick = () => {
       const n = s.dataset.n;
       // al elegir un proveedor se proponen sus Seller ID; al sacarlo se van
@@ -2178,10 +2191,10 @@ function formAcceso(m, a) {
   // Seller ID (remitente de la etiqueta) que puede subir en PDF
   const pintarRems = () => {
     const box = c.querySelector('#frm');
-    box.style.opacity = (perm.pdf || perm.flex) ? '' : '.5';   // siempre a la vista; gris si el PDF está apagado
+    box.style.display = perm.pdf ? '' : 'none';                // Seller ID: solo hace falta para Subir PDF (Colecta)
     const suyos = [...new Set([...sel].flatMap(remsDe))];
     const todos = [...new Set([...suyos, ...rems])];
-    box.innerHTML = '<div class="mut" style="margin-bottom:6px">' + ((perm.pdf || perm.flex) ? '' : '⚠ Prendé "Subir PDF" o "Flex" para que lo pueda usar. ') + 'Seller ID que puede subir (las etiquetas de otro Seller ID se rechazan):</div>' +
+    box.innerHTML = '<div class="mut" style="margin-bottom:6px"><b>Seller ID (obligatorio para Subir PDF)</b>: las etiquetas de otro Seller ID se rechazan. Si también tiene Flex, en Flex solo entran estos.</div>' +
       '<div class="pick" style="max-height:none">' + (todos.length ? todos.map(r => {
         const n = nombreDeRem(r);
         return '<span class="' + (rems.has(r) ? 'on' : '') + '" data-r="' + esc(r) + '">' + (rems.has(r) ? '✓ ' : '') + '#' + esc(r) + (n ? ' <small style="opacity:.75">' + esc(n) + '</small>' : '') + '</span>';
@@ -2201,8 +2214,7 @@ function formAcceso(m, a) {
   c.querySelector('[data-f=ok]').onclick = async () => {
     const usuario = a ? a.usuario : (c.querySelector('#fu').value || '').trim().toLowerCase();
     if (!usuario) return alert('Poné un usuario.');
-    if (!sel.size) return alert('Elegí al menos un proveedor.');
-    if (perm.pdf && !rems.size && !confirm('Tiene "Subir PDF" pero ningún Seller ID habilitado: no va a poder subir nada. ¿Guardar igual?')) return;
+    if (perm.pdf && !rems.size) return alert('Con "Subir PDF" hace falta al menos un Seller ID (el "Remitente #…" de la etiqueta).');
     try {
       const r = await api('places/cuentas', { accion: a ? 'guardar' : 'crear', usuario, provs: [...sel], permisos: perm, remits: [...rems] });
       if (perm.flex && c.querySelector('#ftar')) { await api('places/flex', { accion: 'cliente', id: usuario, tarifa: c.querySelector('#ftar').value }); FLEX_CLI[usuario] = Object.assign(FLEX_CLI[usuario] || {}, { tarifa: c.querySelector('#ftar').value }); }
@@ -2212,7 +2224,7 @@ function formAcceso(m, a) {
   };
 }
 async function pasarAcceso(a) {
-  const txt = 'Hola! Desde acá ves tus paquetes en el centro de envío (cuáles llegaron, cuáles faltan):\n' + PV_URL +
+  const txt = 'Hola! Desde acá ves tus paquetes en el Centro de Envío Más Que Blanco (cuáles llegaron, cuáles faltan):\n' + PV_URL +
     '\nUsuario: ' + a.usuario + '\nClave: ' + a.clave;
   try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(txt); alert('Copiado. Pegalo en WhatsApp:\n\n' + txt); }

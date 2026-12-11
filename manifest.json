@@ -1,7 +1,7 @@
 {
-  "name": "Mikra Centro de envío",
+  "name": "Centro de Envío Más Que Blanco",
   "short_name": "Centro",
-  "description": "Centro de envío: pendientes de la colecta y PDF a escanear desde el celu",
+  "description": "Centro de Envío Más Que Blanco: pendientes de la colecta y PDF a escanear desde el celu",
   "id": "/Centro/?app=centro",
   "start_url": "./",
   "scope": "./",
