@@ -547,6 +547,12 @@ function costoFx(x) {
   const t = FLEX_T && FLEX_T[x.zona]; return t ? t.costo : (FLEX_P[x.zona] || 0);
 }
 const ganFx = (x) => x.zona ? precioFx(x) - costoFx(x) : 0;
+// lo que cobraría ESE cadete por un paquete que todavía está en el centro (su precio propio o el general)
+function costoCad(x, cad) {
+  if (!x || x.sal) return costoFx(x || {});
+  const c = CADETES.find(k => k.id === cad), p = c && c.precios && +c.precios[x.zona];
+  return p > 0 ? p : costoFx(x);
+}
 const ganTxt = (n) => '<span class="gan" style="' + (n < 0 ? 'color:var(--mal)' : '') + '">' + (n < 0 ? '−' : '+') + plata(Math.abs(n)) + '</span>';
 function precioFx(x) {
   if (x.venta != null) return x.venta;
@@ -744,11 +750,14 @@ const CADETE_URL = 'https://rafa0600.github.io/Cadete/';
 async function verCadetes() {
   modal('<div class="vacio">Cargando…</div>', () => {});
   let L; try { L = (await api('places/flex', { accion: 'cadetes' })).cadetes || []; } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
-  CADETES = L.map(c => ({ id: c.id, nombre: c.nombre || c.usuario, activo: c.activo })); ls.set('cen-cadetes', CADETES);
+  CADETES = L.map(c => ({ id: c.id, nombre: c.nombre || c.usuario, activo: c.activo, precios: c.precios || null })); ls.set('cen-cadetes', CADETES);
   const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
   modal('<div style="font-size:20px;font-weight:800">🏍 Cadetes</div><div class="mut">Cada uno entra a su app (' + CADETE_URL.replace('https://', '') + ') con su usuario y clave, y ve solo lo que se llevó él.</div>' +
     L.map(c => '<div class="cadc"><b style="font-size:17px">🏍 ' + esc(c.nombre) + '</b>' + (c.activo ? '' : ' <b style="color:var(--mal)">· desactivado</b>') +
       '<div style="margin-top:4px">👤 <b>' + esc(c.usuario) + '</b> · 🔑 <b style="font-family:ui-monospace,monospace">' + esc(c.clave) + '</b></div>' +
+      '<div class="mut" style="margin-top:8px">💲 Lo que le pagás por paquete (vacío = el costo general)</div>' +
+      '<div class="prz" data-kpr="' + c.id + '">' + ['caba', 'c1', 'c2', 'c3'].map(z => '<label><span>' + ZN[z][0] + '</span><input inputmode="numeric" data-prz="' + z + '" placeholder="' + Number(((FLEX_T || {})[z] || {}).costo || FLEX_P[z] || 0).toLocaleString('es-AR') + '" value="' + (c.precios && +c.precios[z] > 0 ? Number(c.precios[z]).toLocaleString('es-AR') : '') + '"></label>').join('') + '</div>' +
+      '<button class="btn" data-kpg="' + c.id + '" style="margin-top:6px">💾 Guardar precios de ' + esc(c.nombre) + '</button>' +
       '<div class="acts2"><button data-cm="' + c.id + '">📤 Pasar acceso</button><button data-cn="' + c.id + '">🔑 Clave nueva</button><button data-ca="' + c.id + '">' + (c.activo ? '⛔ Desactivar' : '✓ Activar') + '</button><button data-cb="' + c.id + '" style="color:var(--mal)">🗑</button></div></div>').join('') +
     '<div class="sub" style="margin-top:14px">➕ Nuevo cadete</div>' +
     '<input id="caN" placeholder="Nombre (ej: Gonzalo)" style="' + inp + '"><input id="caU" placeholder="Usuario para la app (ej: gonzalo)" autocapitalize="none" style="' + inp + '">' +
@@ -761,6 +770,9 @@ async function verCadetes() {
   $('#caOk').onclick = () => { const n = $('#caN').value.trim(), u = $('#caU').value.trim(); if (!n || !u) return alert('Poné nombre y usuario.'); op({ op: 'guardar', nombre: n, usuario: u }); };
   document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { const c = de(b.dataset.cn); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, nuevaClave: true }, '¿Clave nueva para ' + c.nombre + '? La anterior deja de andar.'); });
   document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const c = de(b.dataset.ca); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, activo: !c.activo }); });
+  document.querySelectorAll('[data-kpg]').forEach(b => b.onclick = () => { const c = de(b.dataset.kpg);
+    const pr = leerPrecios(document.querySelector('[data-kpr="' + c.id + '"]'));
+    op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, precios: pr }, '¿Guardar los precios de ' + c.nombre + '?\nRigen desde el próximo despacho; lo que ya se llevó queda con el precio de ese día.'); });
   document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { const c = de(b.dataset.cb); op({ op: 'borrar', id: c.id }, '¿Borrar a ' + c.nombre + '? Lo que ya se llevó queda guardado.'); });
   document.querySelectorAll('[data-cm]').forEach(b => b.onclick = async () => {
     const c = de(b.dataset.cm), t = 'Centro de Envío Más Que Blanco · tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
@@ -817,13 +829,14 @@ function verDespachar() {
     '<div class="lista-m" style="max-height:46vh;margin-top:8px">' + grupos.map(z => { const G = L.filter(x => (x.zona || '') === z);
       return '<label class="dsz"><input type="checkbox" data-dz="' + z + '">' + znChip(z) + ' <span>' + G.length + ' · todos de la zona</span></label>' +
         G.map(x => '<label class="dsr"><input type="checkbox" data-ds="' + x.id + '" data-dsz="' + z + '"><span style="flex:1;min-width:0"><b style="font-family:ui-monospace,monospace">' + nroFx(x) + '</b> · ' + esc(x.prov) +
-          '<div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([x.dest, x.barrio || x.loc || x.partido].filter(Boolean).join(' · ')) + '</div></span><b>' + plata(costoFx(x)) + '</b></label>').join(''); }).join('') + '</div>' +
+          '<div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc([x.dest, x.barrio || x.loc || x.partido].filter(Boolean).join(' · ')) + '</div></span><b data-dsp="' + x.id + '">' + plata(costoCad(x, DSP_CAD)) + '</b></label>').join(''); }).join('') + '</div>' +
     '<button class="big ok" id="dsOk" style="margin-top:10px" disabled>Marcá los paquetes</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => {});
   const cks = () => [...document.querySelectorAll('[data-ds]')];
   const elegidos = () => cks().filter(c => c.checked).map(c => FLEX.find(x => x.id === c.dataset.ds)).filter(Boolean);
   const nom = () => (act.find(c => c.id === DSP_CAD) || {}).nombre || 'el cadete';
   const upd = () => {
-    const S = elegidos(), tot = S.reduce((a, x) => a + costoFx(x), 0);
+    const S = elegidos(), tot = S.reduce((a, x) => a + costoCad(x, DSP_CAD), 0);
+    document.querySelectorAll('[data-dsp]').forEach(b => { b.textContent = plata(costoCad(FLEX.find(x => x.id === b.dataset.dsp), DSP_CAD)); });
     $('#dsOk').disabled = !S.length; $('#dsOk').textContent = S.length ? '🚚 ' + nom() + ' se lleva ' + S.length + ' · ' + plata(tot) : 'Marcá los paquetes';
     document.querySelectorAll('[data-dz]').forEach(z => { const g = cks().filter(c => c.dataset.dsz === z.dataset.dz); z.checked = g.every(c => c.checked); z.indeterminate = !z.checked && g.some(c => c.checked); });
   };
@@ -834,7 +847,7 @@ function verDespachar() {
   document.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => { DSP_CAD = b.dataset.dc; ls.set('cen-cad-ult', DSP_CAD); document.querySelectorAll('[data-dc]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
   $('#dsOk').onclick = async () => {
     const S = elegidos(); if (!S.length) return;
-    const tot = S.reduce((a, x) => a + costoFx(x), 0);
+    const tot = S.reduce((a, x) => a + costoCad(x, DSP_CAD), 0);
     if (!confirm('🚚 ¿' + nom() + ' se lleva ' + S.length + ' paquete' + (S.length === 1 ? '' : 's') + ' (' + plata(tot) + ')?\n\nSe suman a su cuenta. Los demás siguen en el centro.')) return;
     $('#dsOk').disabled = true; $('#dsOk').textContent = 'Guardando…';
     try {
@@ -1624,7 +1637,7 @@ document.addEventListener('click', (e) => {
 });
 function scTotal() {
   if (SC && SC.ret) {
-    const E = SC.retL.map(id => FLEX.find(x => x.id === id)).filter(Boolean), tot = E.reduce((a, x) => a + costoFx(x), 0);
+    const E = SC.retL.map(id => FLEX.find(x => x.id === id)).filter(Boolean), tot = E.reduce((a, x) => a + costoCad(x, SC.cad), 0);
     $('#scCnt').textContent = E.length;
     $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🏍 ' + esc(SC.cad ? cadNom(SC.cad) : 'Elegí el cadete') + '</div>' + E.length + ' paquete' + (E.length === 1 ? '' : 's') + ' <small>· ' + plata(tot) + '</small>' +
       (E.length ? '<div class="retl">' + E.map(x => '<div><b>' + nroFx(x) + '</b> ' + znChip(x.zona) + ' <span style="opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.dest || x.prov) + '</span><a href="#" data-rq="' + x.id + '">quitar</a></div>').join('') + '</div>' : '');
@@ -1721,7 +1734,7 @@ function scCodigoRet(id) {
   if (x.sal) return mal('Ya salió con 🏍 ' + esc(cadNom(x.cad)) + ' (' + diaTxt(x.sal) + ')');
   if (x.estado !== 'ok') return mal('No está en el centro (' + (x.estado === 'falta' ? 'no llegó' : 'por llegar') + ')');
   SC.retL.push(id); scTotal();
-  scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + nroFx(x) + ' ' + znChip(x.zona) + ' ' + plata(costoFx(x)));
+  scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + nroFx(x) + ' ' + znChip(x.zona) + ' ' + plata(costoCad(x, SC.cad)));
   scHist(id, 'ok'); scFlash('ok'); vibrar(1); sonar(true);
 }
 document.addEventListener('click', (e) => {
@@ -1732,7 +1745,7 @@ document.addEventListener('click', (e) => {
 async function confirmarRetiro() {
   const n = SC.retL.length, nom = cadNom(SC.cad);
   if (!n) { cerrarScan(); return; }
-  const tot = SC.retL.reduce((a, id) => a + costoFx(FLEX.find(x => x.id === id) || {}), 0);
+  const tot = SC.retL.reduce((a, id) => a + costoCad(FLEX.find(x => x.id === id) || {}, SC.cad), 0);
   if (!confirm('🏍 ¿' + nom + ' se lleva ' + n + ' paquete' + (n === 1 ? '' : 's') + ' (' + plata(tot) + ')?\n\nSe suman a su cuenta. Lo que no escaneaste sigue en el centro.')) return;
   const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
   try {
