@@ -1152,19 +1152,59 @@ function flexDePagina(ls) {
   return { id, seller: g(/#\s*(\d{6,})\s*$/m), cp: k >= 0 ? ls[k].replace(/\D/g, '') : '', loc: k >= 0 ? ls[k + 1] || '' : '', partido: k >= 0 ? ls[k + 2] || '' : '', tipo: k >= 0 ? ls[k + 3] || '' : '',
     dir: g(/^Direcci[oó]n:[ \t]*([^\n]*)$/im), barrio: g(/^Barrio:[ \t]*([^\n]*)$/im).replace(/^Referencia:.*/i, ''), dest: nombre.replace(/\([^()]*\)/g, '').trim() };
 }
+// PDF Flex con VARIAS etiquetas por hoja (A4 con 2, 3 o 4, o una sola): la hoja se separa en columnas
+// por dónde está el texto y cada columna en etiquetas (cada etiqueta termina en "Destinatario").
+// Si un número de envío aparece y su etiqueta no se pudo leer entera, entra igual (sin datos → zona a mano).
+async function etiquetasFlexPdf(doc) {
+  const items = [], incompletas = []; let sinFlex = 0;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const its = (await (await doc.getPage(p)).getTextContent()).items.filter(it => typeof it.str === 'string');
+    if (!/\bFLEX\b/.test(its.map(i => i.str).join(' '))) { sinFlex++; continue; }
+    const tramos = its.filter(i => i.str.trim() && i.transform).map(i => [i.transform[4], i.transform[4] + (i.width || 0)]).sort((a, b) => a[0] - b[0]);
+    const cols = [];
+    for (const t of tramos) { const u = cols[cols.length - 1]; if (u && t[0] <= u[1] + 8) u[1] = Math.max(u[1], t[1]); else cols.push([t[0], t[1]]); }
+    const colDe = (it) => { const x = it.transform ? it.transform[4] : 0; const k = cols.findIndex(c => x >= c[0] - 1 && x <= c[1] + 1); return k < 0 ? 0 : k; };
+    const vistosPag = new Set(), textoPag = [];
+    for (let k = 0; k < Math.max(1, cols.length); k++) {
+      const ls = []; let cur = '', yAnt = null;
+      for (const it of its) {
+        if (cols.length > 1 && colDe(it) !== k) continue;
+        const y = it.transform ? it.transform[5] : yAnt;
+        if (cur && it.str.trim() && yAnt != null && y != null && Math.abs(y - yAnt) > 3) { if (cur.trim()) ls.push(cur.trim()); cur = ''; }   // bajó de renglón
+        if (it.str.trim()) yAnt = y;
+        cur += it.str; if (it.hasEOL || it.str === '') { if (cur.trim()) ls.push(cur.trim()); cur = ''; }
+      }
+      if (cur.trim()) ls.push(cur.trim());
+      // cortar en etiquetas: cada una cierra con "Destinatario: …" (+ el "(APODO)" del renglón siguiente)
+      const etis = []; let e = [];
+      for (let i = 0; i < ls.length; i++) {
+        e.push(ls[i]);
+        if (/^Destinatario:/i.test(ls[i])) {
+          if (!/\)\s*$/.test(ls[i]) && /^\(.*\)$/.test(ls[i + 1] || '')) e.push(ls[++i]);
+          etis.push(e); e = [];
+        }
+      }
+      if (e.length) etis.push(e);
+      for (const et of etis) { const x = flexDePagina(et); if (x && !vistosPag.has(x.id)) { vistosPag.add(x.id); items.push(x); } }
+      textoPag.push(ls.join('\n'));
+    }
+    // números de envío de la hoja que no salieron de ninguna etiqueta completa: entran igual
+    for (const m of textoPag.join('\n').matchAll(/Envio:\s*([\d ]{11,14})/gi)) {
+      const id = m[1].replace(/\s/g, '');
+      if (/^4\d{10}$/.test(id) && !vistosPag.has(id)) { vistosPag.add(id); incompletas.push(id);
+        items.push({ id, seller: '', cp: '', loc: '', partido: '', tipo: '', dir: '', barrio: '', dest: '' }); }
+    }
+  }
+  return { items, sinFlex, incompletas, paginas: doc.numPages };
+}
 async function leerFlexPdf(files) {
   modal('<div class="vacio">Leyendo PDF Flex…</div>', () => {});
-  let items = [];
+  let items = [], hojas = 0; const incompletas = [];
   try {
     await cargarPdfJs();
     for (const f of files) {
-      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
-      for (let p = 1; p <= doc.numPages; p++) {
-        const its = (await (await doc.getPage(p)).getTextContent()).items, ls = []; let cur = '';
-        for (const it of its) { cur += it.str || ''; if (it.hasEOL || it.str === '') { if (cur.trim()) ls.push(cur.trim()); cur = ''; } }
-        if (cur.trim()) ls.push(cur.trim());
-        const x = flexDePagina(ls); if (x) items.push(x);
-      }
+      const r = await etiquetasFlexPdf(await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise);
+      items.push(...r.items); hojas += r.paginas; incompletas.push(...r.incompletas);
     }
   } catch (e) { modal('<div class="vacio">⚠ No pude leer el PDF: ' + esc(e.message || e) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const vistos = new Set(); items = items.filter(x => !vistos.has(x.id) && vistos.add(x.id));
@@ -1172,7 +1212,8 @@ async function leerFlexPdf(files) {
   let v; try { v = await api('places/flex', { accion: 'subir', items, soloVer: true }); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const cz = {}, cp = {}; v.nuevos.forEach(x => { cz[x.zona] = (cz[x.zona] || 0) + 1; cp[x.prov] = (cp[x.prov] || 0) + 1; });
   const nombre = files.map(f => f.name).join(', ');
-  modal('<div style="font-size:20px;font-weight:800">📄 PDF Flex · ' + items.length + ' etiquetas</div>' +
+  modal('<div style="font-size:20px;font-weight:800">📄 PDF Flex · ' + items.length + ' etiquetas</div><div class="mut">en ' + hojas + ' hoja' + (hojas === 1 ? '' : 's') + '</div>' +
+    (incompletas.length ? '<div class="mut" style="color:#b45309">⚠ ' + incompletas.length + ' no se pudieron leer enteras (entran igual, sin zona)</div>' : '') +
     '<div style="margin-top:8px">' + (v.nuevos.length ? '<b>' + v.nuevos.length + ' nuevas</b>: ' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => cz[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + cz[z]).join(' · ') : 'No hay nuevas.') + '</div>' +
     (v.nuevos.length ? '<div class="mut">De: ' + Object.entries(cp).map(([k, n]) => esc(k) + ' (' + n + ')').join(', ') + '</div>' : '') +
     (v.ya.length ? '<div class="mut">' + v.ya.length + ' ya estaban cargadas (no se tocan)</div>' : '') +
