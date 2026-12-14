@@ -411,7 +411,12 @@ async function cargarRec() {
     pintarRec();
   } catch (e) { $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
 }
-const provDe = (x) => x.prov || (/^M/.test(x.id) ? 'Devoluciones' : 'Sin proveedor');
+// si la PC lo subió sin nombre ("Rem. #…") y es de un usuario con acceso → el nombre del usuario
+const provDe = (x) => {
+  const p = x.prov || '', m = /^(?:Rem\.|Remitente) #(\d+)/.exec(p);
+  if ((!p || m) && PORLL) { const u = (PORLL.dentro || {})[x.id] || (m && (PORLL.rems || {})[m[1]]); if (u) return u; }
+  return p || (/^M/.test(x.id) ? 'Devoluciones' : 'Sin proveedor');
+};
 const colorRec = (k) => k === 'Sin proveedor' ? '#90a4ae' : k === 'Devoluciones' ? '#8d6e63' : colorProv(k);
 // tandas: paquetes con 10 min o menos entre uno y otro (igual que en 🕘 Recibidos de la PC)
 function tandas(L) {
@@ -423,18 +428,18 @@ function tandas(L) {
   }
   return out;
 }
-let PORLL = null, PORLL_T = 0;
+let PORLL = ls.get('cen-porll', null), PORLL_T = 0;
 // todo lo que no está físicamente: lo que escanearon/mandaron y no figura en la lista + lo de la lista sin ✓ (PDF o ✕ No llegó)
 function porLlegarLista() {
   const fuera = ((PORLL && PORLL.lista) || []).filter(x => !(CTL[x.id] && CTL[x.id].e === 'ok')).map(x => Object.assign({}, x, { falta: x.falta || !!(CTL[x.id] && CTL[x.id].e === 'falta') }));
   const ya = new Set(fuera.map(x => x.id)), dentro = (PORLL && PORLL.dentro) || {};
   const enLista = REC.filter(r => recPend(r) && !ya.has(r.id)).map(r => ({ id: r.id, usuario: dentro[r.id] || '', provs: [provDe(r)], t: (CTL[r.id] && CTL[r.id].e === 'falta' && CTL[r.id].t) || r.t || 0,
-    origen: (r.id in NOMBRES) ? 'pdf' : 'mano', nom: NOMBRES[r.id] || '', falta: !!(CTL[r.id] && CTL[r.id].e === 'falta'), rec: 1 }));
+    origen: (r.id in NOMBRES) ? 'pdf' : dentro[r.id] ? 'app' : 'mano', nom: NOMBRES[r.id] || '', falta: !!(CTL[r.id] && CTL[r.id].e === 'falta'), rec: 1 }));
   return fuera.concat(enLista);
 }
 async function verPorLlegar() {
   modal('<div class="vacio">Cargando…</div>', () => {});
-  try { PORLL = await api('places/porllegar'); PORLL_T = Date.now(); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  try { PORLL = await api('places/porllegar'); PORLL_T = Date.now(); ls.set('cen-porll', PORLL); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const LL = porLlegarLista(), G = {};
   LL.forEach(x => { const k = x.usuario ? '👤 ' + x.usuario : '📦 ' + (x.provs[0] || 'Sin proveedor'); (G[k] = G[k] || []).push(x); });
   const us = Object.keys(G).sort((a, b) => G[b].length - G[a].length);
@@ -484,7 +489,9 @@ function pintarRec() {
   if ($('#actYa')) $('#actYa').onclick = async () => { await pedirActualizar(true); cargarRec(); };
   if ($('#btnScan')) $('#btnScan').onclick = abrirScan;
   if ($('#btnPorLl')) $('#btnPorLl').onclick = verPorLlegar;
-  if (tab === 'cen' && Date.now() - PORLL_T > 60000) { PORLL_T = Date.now(); api('places/porllegar').then(j => { const antes = porLlegarLista().length; PORLL = j; if (porLlegarLista().length !== antes && $('#btnPorLl')) pintarRec(); }).catch(() => {}); }
+  if (tab === 'cen' && Date.now() - PORLL_T > 60000) { PORLL_T = Date.now();
+    const firma = () => porLlegarLista().length + '|' + REC.map(provDe).join();
+    Promise.all([api('places/porllegar'), bajarNombres()]).then(([j]) => { const antes = firma(); PORLL = j; ls.set('cen-porll', j); if (firma() !== antes && $('#btnPorLl')) pintarRec(); }).catch(() => {}); }
   if ($('#btnReps')) $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
@@ -1573,7 +1580,9 @@ function scMostrar(cl, html) {
   clearTimeout(scMostrar.t); if (cl) scMostrar.t = setTimeout(() => { mk.className = 'marco'; }, 900);
 }
 // lo que hay que controlar de un proveedor = lo suyo que vino por PDF y todavía no está ✓ (los que faltaron antes siguen contando)
-const recPend = (r) => /^\d{11}$/.test(r.id) && ((r.id in NOMBRES) || (CTL[r.id] && CTL[r.id].e === 'falta')) && !(CTL[r.id] && CTL[r.id].e === 'ok');
+// (o lo que escaneó/subió un usuario desde su app: queda ⏳ por llegar hasta que se controle acá)
+const porApp = (id) => !!(PORLL && PORLL.dentro && id in PORLL.dentro);
+const recPend = (r) => /^\d{11}$/.test(r.id) && ((r.id in NOMBRES) || porApp(r.id) || (CTL[r.id] && CTL[r.id].e === 'falta')) && !(CTL[r.id] && CTL[r.id].e === 'ok');
 function pendientesDe(prov) { return REC.filter(r => provDe(r) === prov && recPend(r)); }
 function nuevoViaje(prov) {
   if (SC && SC.flex) VJ = { tipo: 'flex', prov, inicio: Date.now(), esp: pendientesFlex(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
@@ -1635,7 +1644,7 @@ async function scCodigo(raw) {
   if (SC.flex) return scCodigoFlex(id, ahora);
   const x = REC.find(r => r.id === id), prov = x ? provDe(x) : '';
   const nom = NOMBRES[id] ? ' · ' + esc(NOMBRES[id]) : '';
-  const porPdf = (i) => i in NOMBRES;               // solo se controla lo que vino por PDF (lo del local ya está acá)
+  const porPdf = (i) => i in NOMBRES || porApp(i);               // solo se controla lo que vino por PDF (lo del local ya está acá)
   const antes = CTL[id] && CTL[id].e === 'ok';
   if (!VJ) {
     if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '') + '<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
