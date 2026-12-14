@@ -588,7 +588,8 @@ async function cargarFlex() {
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
 const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
 const nroFx = (x) => '#' + String(x.nro || 0).padStart(4, '0');
-let recSalDia = '', fxAbierto = '';
+let recSalDia = '', fxAbierto = '', fxZona = '';   // fxZona: '' todas · caba/c1/c2/c3 · '-' sin zona
+const zKey = (x) => x.zona || '-';
 // pantalla Flex: lo importante arriba (en el centro / por llegar / despachados) y los 2 botones de escanear
 function pintarFlex() {
   const est = recEst || 'ok';
@@ -631,6 +632,8 @@ function pintarFlexLista() {
   let L;
   if (q) L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && busca(x));                 // buscando: en todos lados
   else L = FLEX.filter(x => (!recFiltro || x.prov === recFiltro) && (est === 'ok' ? enCentroFx(x) : est === 'pend' ? x.estado !== 'ok' : x.sal && diaAR(x.sal) === diaSal()));
+  const L0 = L;                                                    // sin el filtro de zona (para contar cada chip)
+  if (!q && fxZona) L = L.filter(x => zKey(x) === fxZona);
   const estado = (x) => x.sal ? '<span class="ck" style="background:#e2e8f0;color:#334155">🚚 ' + diaTxt(x.sal) + '</span>' : x.estado === 'ok' ? '<span class="ck ok">✓ en el centro</span>'
     : x.estado === 'falta' ? '<span class="ck fa">✕ no llegó</span>' : '<span class="ck" style="background:#ffedd5;color:#9a3412">⏳ por llegar</span>';
   const fila = (x) => '<div class="fx2' + (fxAbierto === x.id ? ' abierto' : '') + '" data-fxid="' + x.id + '"><div class="r1">' +
@@ -647,20 +650,25 @@ function pintarFlexLista() {
       (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' : '') + '</div>' : '') + '</div>';
   const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
   const orden = (A) => A.sort((a, b) => (b.nro || 0) - (a.nro || 0));
+  // separado por zona (CABA / 1er / 2do / 3er cordón / sin zona) con su cantidad y total
+  const porZona = (A) => { const Z = ['caba', 'c1', 'c2', 'c3', '-'].map(z => A.filter(x => zKey(x) === z)).filter(g => g.length);
+    if (Z.length < 2) return orden(A).map(fila).join('');
+    return Z.map(g => { const v = ZN[g[0].zona || ''] || ZN[''];
+      return '<div class="sub" style="display:flex;align-items:center;gap:6px;margin-top:12px"><span class="zn" style="background:' + v[1] + ';color:' + v[2] + '">' + v[0] + '</span><span style="flex:1;text-transform:none">' + g.length + ' · ' + suma(g) + '</span></div>' + orden(g).map(fila).join(''); }).join(''); };
   let html = '';
   if (q) html = '<div class="card"><div class="sub" style="margin-top:0">🔍 ' + L.length + ' encontrados</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">Nada con eso.</div>') + '</div>';
   else if (est === 'sal') {
     const D = diasSal(), i = D.indexOf(diaSal());
     html = '<div class="card"><div class="diab"><button data-dia="' + (D[i - 1] || '') + '"' + (i > 0 ? '' : ' disabled') + '>◀</button><div><b>' + diaLindo(diaSal()) + '</b><small>' + L.length + ' paquetes despachados · ' + suma(L) + '</small></div>' +
-      '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>' + resumenZonas(L);
+      '<button data-dia="' + (D[i + 1] || '') + '"' + (i >= 0 && i < D.length - 1 ? '' : ' disabled') + '>▶</button></div>' + chipsZona(L0);
     const T = {}; L.forEach(x => { (T[x.sal] = T[x.sal] || []).push(x); });
     html += (L.length ? Object.keys(T).sort((a, b) => b - a).map(t => '<div class="sub" style="display:flex;gap:6px"><span style="flex:1;text-transform:none">🚚 ' + hhmm(+t) + ' · 🏍 ' + esc(cadNom(T[t][0].cad)) + ' · ' + T[t].length + '</span><a href="#" data-dsal="' + t + '" style="color:var(--mal);font-size:12px;text-transform:none">deshacer</a></div>' + orden(T[t]).map(fila).join('')).join('')
       : '<div class="vacio">No hay despachos.</div>') + '</div>';
   } else if (est === 'pend') {
-    html = '<div class="card"><div class="sub" style="margin-top:0">⏳ Por llegar · ' + L.length + '</div>' + (L.length ? orden(L).map(fila).join('') : '<div class="vacio">No falta llegar nada.</div>') + '</div>';
+    html = '<div class="card"><div class="sub" style="margin-top:0">⏳ Por llegar · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + chipsZona(L0) + (L.length ? porZona(L) : '<div class="vacio">' + (L0.length ? 'Nada en esa zona.' : 'No falta llegar nada.') + '</div>') + '</div>';
   } else {
-    html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + (L.length ? resumenZonas(L) : '') +
-      (L.length ? orden(L).map(fila).join('') : '<div class="vacio">El centro está en 0 ✓</div>') + '</div>' +
+    html = '<div class="card"><div class="sub" style="margin-top:0">📦 En el centro · ' + L.length + (L.length ? ' · ' + suma(L) : '') + '</div>' + chipsZona(L0) +
+      (L.length ? porZona(L) : '<div class="vacio">' + (L0.length ? 'Nada en esa zona.' : 'El centro está en 0 ✓') + '</div>') + '</div>' +
       (L.length ? '<button class="big" id="fxRet" style="margin-top:6px;background:#1e293b;color:#fff">🏍 Retira cadete · escanear lo que se lleva</button>' +
         '<button class="btn" id="fxSal" style="width:100%;margin-top:6px;padding:10px">o elegir de la lista</button>' : '');
   }
@@ -678,6 +686,15 @@ function lineaTiempo(x) {
     : x.estado === 'falta' ? '<div class="mal">✕ No llegó en el control<small>' + (x.tc ? f(x.tc) : '') + '</small></div>' : '<div class="no">Llega al centro</div>');
   p.push(x.sal ? '<div>🚚 Salió con el cadete<small>' + f(x.sal) + '</small></div>' : '<div class="no">Sale con el cadete</div>');
   return '<div class="tl">' + p.join('') + '</div>';
+}
+// chips para filtrar por zona: Todas · CABA 5 · 1er cordón 3 … (tocar = ver solo esa zona, tocar de nuevo = todas)
+function chipsZona(L) {
+  const c = {}; L.forEach(x => { c[zKey(x)] = (c[zKey(x)] || 0) + 1; });
+  const zs = ['caba', 'c1', 'c2', 'c3', '-'].filter(z => c[z] || z === fxZona);
+  if (!zs.length) return '';
+  const st = (on) => 'cursor:pointer;' + (on ? 'outline:2px solid currentColor;' : fxZona ? 'opacity:.45;' : '');
+  return '<div class="zres">' + '<span data-fz="" style="background:#475569;color:#fff;' + st(!fxZona) + '">Todas <b>' + L.length + '</b></span>' +
+    zs.map(z => { const v = ZN[z === '-' ? '' : z]; return '<span data-fz="' + z + '" style="background:' + v[1] + ';color:' + v[2] + ';' + st(fxZona === z) + '">' + v[0] + ' <b>' + (c[z] || 0) + '</b></span>'; }).join('') + '</div>';
 }
 // cuántos de cada zona (CABA 5 · 1er cordón 3 …)
 function resumenZonas(L) {
@@ -753,6 +770,7 @@ async function verCadetes() {
 // tocar un paquete: se abre con el detalle (dirección, comprador, número de envío…)
 $('#recTandas').addEventListener('click', (e) => {
   const d = e.target.closest('[data-dia]'); if (d) { if (d.dataset.dia) { recSalDia = d.dataset.dia; pintarFlex(); } return; }
+  const fz = e.target.closest('[data-fz]'); if (fz) { fxZona = fxZona === fz.dataset.fz ? '' : fz.dataset.fz; pintarFlexLista(); return; }
   const ll = e.target.closest('[data-fxll]');
   if (ll) { const x = FLEX.find(f => f.id === ll.dataset.id), v = ll.dataset.fxll; if (!x || x.estado === v) return;
     api('places/flex', v === 'ok' ? { accion: 'ctl', ok: [x.id] } : { accion: 'ctl', noLlego: [x.id] }).then(() => { x.estado = v; x.tc = Date.now(); if (v !== 'ok') x.venta = null; sonar(true); pintarFlex(); cargarFlex && cargarFlex(); })
@@ -1367,12 +1385,12 @@ const nomFlex = (id) => { const x = FLEX.find(f => f.id === id); return x ? (x.d
 /* ---------- TODOS JUNTOS: ✓ Llegaron todos / ✕ No llegó ninguno / ↺ Desmarcar (solo el proveedor elegido) ---------- */
 function masivoLista() {
   if (!recFiltro) return [];
-  return RMODO === 'flex' ? FLEX.filter(x => x.prov === recFiltro && !x.sal)
+  return RMODO === 'flex' ? FLEX.filter(x => x.prov === recFiltro && !x.sal && (!fxZona || zKey(x) === fxZona))
     : REC.filter(x => /^\d{11}$/.test(x.id) && provDe(x) === recFiltro);
 }
 function barraMasivo(n) {
   if (!n) return '';
-  return '<div class="card" id="masivo" style="padding:10px 12px"><div style="font-size:13px;margin-bottom:6px"><b>' + esc(recFiltro) + '</b> · ' + n + ' paquetes · <span class="mut">todos juntos:</span></div>' +
+  return '<div class="card" id="masivo" style="padding:10px 12px"><div style="font-size:13px;margin-bottom:6px"><b>' + esc(recFiltro) + '</b>' + (RMODO === 'flex' && fxZona ? ' · ' + (ZN[fxZona === '-' ? '' : fxZona] || ZN[''])[0] : '') + ' · ' + n + ' paquetes · <span class="mut">todos juntos:</span></div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
     '<button class="btn" data-masivo="ok" style="flex:1;padding:9px;background:#dcfce7;color:#166534;font-weight:800">✓ Llegaron todos</button>' +
     '<button class="btn" data-masivo="no" style="flex:1;padding:9px;background:#fee2e2;color:#b91c1c;font-weight:800">✕ No llegó ninguno</button>' +
