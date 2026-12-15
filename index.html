@@ -197,6 +197,7 @@
   .aj details.grp > summary::after { content:'▾'; position:absolute; right:4px; top:10px; color:var(--mut); }
   .aj details.grp:not([open]) > summary::after { content:'▸'; }
   .aj details.grp > summary small { display:block; font-weight:600; color:var(--mut); font-size:12px; margin-top:2px; }
+  .wadeu { margin-top:4px; border:0; border-radius:8px; padding:5px 8px; font:700 12px system-ui,sans-serif; background:#25d366; color:#fff; cursor:pointer; white-space:nowrap; }
   .cpy { display:flex; align-items:center; gap:8px; background:#f1f5f9; border-radius:12px; padding:10px 12px; margin-top:8px; }
   .cpy span { flex:1; min-width:0; } .cpy span small { display:block; color:var(--mut); font-size:12px; } .cpy span b { font:800 18px ui-monospace,monospace; word-break:break-all; }
   .cpy button { border:0; border-radius:10px; padding:9px 12px; font:700 14px system-ui,sans-serif; background:#1e293b; color:#fff; cursor:pointer; white-space:nowrap; }
@@ -601,7 +602,7 @@ async function cargarFlex() {
   try {
     const j = await api('places/flex');
     FLEX = j.lista || []; FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
-    FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
+    FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; if (j.banco) { FLEX_BANCO = j.banco; ls.set('cen-banco', FLEX_BANCO); } FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
     ls.set('cen-flex', FLEX); ls.set('cen-flex-p', FLEX_P); ls.set('cen-flex-t', FLEX_T); ls.set('cen-flex-cli', FLEX_CLI); ls.set('cen-flex-cu', FLEX_CU);
     if (tab === 'cen' && RMODO === 'flex') pintarFlex();
   } catch (e) { if (tab === 'cen' && RMODO === 'flex') $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
@@ -1053,10 +1054,12 @@ function verCuentas() {
     '<div class="kpis"><div class="kpi"><b style="color:var(--mal)">' + plata(deben) + '</b><span>te deben</span></div><div class="kpi"><b style="color:var(--ok)">' + plata(gan) + '</b><span>ganancia</span></div></div>' +
     '<div class="lista-m" style="max-height:55vh;margin-top:10px">' + (L.length ? L.map((c, i) => '<div class="cta" data-cta="' + i + '"><div style="flex:1;min-width:0"><b>' + esc(nombreCli(c)) + '</b>' +
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join(' · ') + '</div></div>' +
-      '<div style="text-align:right"><b style="color:' + (c.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + (c.saldo < 0 ? 'a favor ' + plata(-c.saldo) : plata(c.saldo)) + '</b><div class="mut">' + (c.saldo > 0 ? 'debe' : 'al día') + '</div></div></div>').join('')
+      '<div style="text-align:right"><b style="color:' + (c.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + (c.saldo < 0 ? 'a favor ' + plata(-c.saldo) : plata(c.saldo)) + '</b><div class="mut">' + (c.saldo > 0 ? 'debe' : 'al día') + '</div>' +
+      (c.saldo > 0 ? '<button class="wadeu" data-deu="' + i + '">💬 Enviar deuda</button>' : '') + '</div></div>').join('')
       : '<div class="vacio">Todavía no hay envíos Flex que hayan llegado.</div>') + '</div>' +
     '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
   document.querySelectorAll('[data-cta]').forEach(d => d.onclick = (e) => { e.stopPropagation(); PAGO_NUEVO = null; verCuenta(L[+d.dataset.cta]); });
+  document.querySelectorAll('[data-deu]').forEach(b => b.onclick = (e) => { e.stopPropagation(); enviarDeuda(L[+b.dataset.deu], verCuentas); });
 }
 async function verCuenta(c) {
   modal('<div class="vacio">Cargando la cuenta…</div>', () => {});
@@ -1067,6 +1070,7 @@ async function verCuenta(c) {
     '<div style="margin:10px 0 6px;background:' + (m.saldo > 0 ? '#fef2f2' : '#f0fdf4') + ';border-radius:12px;padding:12px;text-align:center"><div class="mut">' + (m.saldo > 0 ? 'Debe' : m.saldo < 0 ? 'Tiene a favor' : 'Está al día') + '</div>' +
       '<b style="font-size:32px;color:' + (m.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + plata(Math.abs(m.saldo)) + '</b>' +
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join(' · ') + '</div></div>' +
+    (m.saldo > 0 ? '<button class="big" id="ctDeu" style="margin-top:4px;background:#25d366;color:#fff">💬 Enviar deuda por WhatsApp</button>' : '') +
     (pn ? '<div style="background:#dcfce7;border-radius:10px;padding:8px;text-align:center;font-weight:700;color:#166534">✓ Pago de ' + plata(pn) + ' registrado</div>' : '') +
     '<div class="sub" style="margin-top:12px">📤 Mandarle la cuenta por WhatsApp</div><div class="shr"><button data-shr="7">Última semana</button><button data-shr="31">Último mes</button><button data-shr="0">Todo</button></div>' +
     '<div class="sub" style="margin-top:14px">💵 Registrar un pago</div>' +
@@ -1077,6 +1081,7 @@ async function verCuenta(c) {
     '<button class="big sec" id="ctV" style="margin-top:10px">← Cuentas</button>', () => {});
   const recargar = async () => { await cargarFlex(); const n = FLEX_CU.find(x => x.cliente === c.cliente) || c; verCuenta(n); };
   document.querySelectorAll('[data-shr]').forEach(bt => bt.onclick = (e) => { e.stopPropagation(); mandarCuenta(c, pn, +bt.dataset.shr); });
+  if ($('#ctDeu')) $('#ctDeu').onclick = (e) => { e.stopPropagation(); enviarDeuda(c, () => verCuenta(c)); };
   miles($('#pgM'));
   $('#pgOk').onclick = async (e) => {
     e.stopPropagation();
@@ -1177,6 +1182,82 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 let PAGO_NUEVO = null;
+/* ---- 💬 ENVIAR DEUDA por WhatsApp con los datos para transferir (solo informa: no marca pagos ni toca el saldo) ---- */
+let FLEX_BANCO = ls.get('cen-banco', {});
+function textoDeuda(nombre, saldo, b) {
+  b = b || {};
+  return 'Hola ' + nombre + ', ¿cómo estás? Te informamos que tu saldo pendiente en Centro de Envío Más Que Blanco es de ' + plata(saldo) + ', correspondiente a tus envíos.\n\n' +
+    'Podés realizar la transferencia a:\n\n' +
+    (b.alias ? 'Alias: ' + b.alias + '\n' : '') + (b.titular ? 'Titular: ' + b.titular + '\n' : '') +
+    (b.cbu ? (b.cbu.length === 22 && /^000/.test(b.cbu) ? 'CVU: ' : 'CBU/CVU: ') + b.cbu + '\n' : '') + (b.banco ? 'Banco / billetera: ' + b.banco + '\n' : '') +
+    '\nUna vez realizada la transferencia, por favor envianos el comprobante. ¡Muchas gracias!';
+}
+// número de WhatsApp argentino → 549 + área + número (sin 0 ni 15)
+function telWa(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('54')) { d = d.slice(2); if (d.startsWith('9')) d = d.slice(1); }
+  if (d.startsWith('0')) d = d.slice(1);
+  const m = d.match(/^(11|[2-9]\d{1,3}?)15(\d{6,8})$/); if (m && (m[1] + m[2]).length === 10) d = m[1] + m[2];
+  return d.length === 10 ? '549' + d : d.length >= 8 ? '549' + d : '';
+}
+async function enviarDeuda(c, volver) {
+  if (!FLEX_BANCO.alias) {
+    if (confirm('Primero cargá tus datos para transferir (alias y titular).\n\n¿Cargarlos ahora?')) verBanco(() => enviarDeuda(c, volver));
+    return;
+  }
+  modal('<div class="vacio">Calculando el saldo…</div>', () => {});
+  let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now()); }        // saldo real, al momento
+  catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  const nombre = nombreCli(c), cl = FLEX_CLI[c.cliente] || {};
+  if (m.saldo <= 0) { modal('<div class="vacio">✓ ' + esc(nombre) + ' no debe nada ahora (' + (m.saldo < 0 ? 'tiene ' + plata(-m.saldo) + ' a favor' : 'está al día') + ').</div><button class="big sec" data-m="no">Cerrar</button>', () => volver && volver()); return; }
+  const txt0 = textoDeuda(nombre, m.saldo, FLEX_BANCO);
+  const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
+  modal('<div style="font-size:20px;font-weight:800">💬 Enviar deuda · ' + esc(nombre) + '</div>' +
+    '<div style="margin:8px 0;background:#fef2f2;border-radius:12px;padding:10px;text-align:center"><span class="mut">Saldo pendiente</span><br><b style="font-size:28px;color:var(--mal)">' + plata(m.saldo) + '</b></div>' +
+    '<label class="mut" style="font-weight:700">WhatsApp del cliente</label><input id="deTel" inputmode="tel" placeholder="ej. 11 5555-1234" value="' + esc(cl.tel || '') + '" style="' + inp + '">' +
+    '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
+    '<label class="mut" style="font-weight:700;display:block;margin-top:10px">Mensaje</label><textarea id="deTxt" rows="10" style="' + inp + 'font:14px/1.45 system-ui,sans-serif;resize:vertical">' + esc(txt0) + '</textarea>' +
+    '<button class="big ok" id="deWa" style="margin-top:10px;background:#25d366">💬 Abrir WhatsApp</button>' +
+    '<button class="big" id="deCp" style="margin-top:8px;background:#1e293b;color:#fff">📋 Copiar mensaje</button>' +
+    '<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Solo informa la deuda: no marca nada como pagado.</div>' +
+    '<button class="big sec" id="deV" style="margin-top:8px">← Volver</button>', () => {});
+  const guardarTel = async () => {
+    const t = $('#deTel').value.trim();
+    if (t === (cl.tel || '')) return;
+    FLEX_CLI[c.cliente] = Object.assign(FLEX_CLI[c.cliente] || {}, { tel: t });
+    try { await api('places/flex', { accion: 'cliente', id: c.cliente, tel: t }); } catch (_) {}
+  };
+  $('#deWa').onclick = async (e) => {
+    e.stopPropagation(); const n = telWa($('#deTel').value);
+    if ($('#deTel').value.trim() && !n) return alert('Revisá el número (con código de área).');
+    window.open('https://wa.me/' + n + '?text=' + encodeURIComponent($('#deTxt').value), '_blank');
+    guardarTel();
+  };
+  $('#deCp').onclick = (e) => { e.stopPropagation(); copiar($('#deTxt').value, $('#deCp')); guardarTel(); };
+  $('#deV').onclick = (e) => { e.stopPropagation(); guardarTel(); $('#modal').style.display = 'none'; modalAbierto = false; if (volver) volver(); };
+}
+// 🏦 datos para transferir: se cargan una vez y los usan todos los mensajes de deuda
+function verBanco(despues) {
+  const b = FLEX_BANCO || {}, inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:4px;';
+  const campo = (id, t, v, ph, extra) => '<label class="mut" style="font-weight:700;display:block;margin-top:10px">' + t + '</label><input id="' + id + '" value="' + esc(v || '') + '" placeholder="' + ph + '" style="' + inp + '"' + (extra || '') + '>';
+  modal('<div style="font-size:20px;font-weight:800">🏦 Datos para transferir</div><div class="mut">Salen en el mensaje de «Enviar deuda». Si cambiás el alias, los próximos mensajes ya usan el nuevo.</div>' +
+    campo('bkA', 'Alias *', b.alias, 'ej. MAS.QUE.BLANCO', ' autocapitalize="characters"') + campo('bkT', 'Titular de la cuenta *', b.titular, 'ej. Más Que Blanco') +
+    campo('bkC', 'CBU o CVU (opcional)', b.cbu, '22 números', ' inputmode="numeric"') + campo('bkB', 'Banco o billetera (opcional)', b.banco, 'ej. Mercado Pago') +
+    '<div class="sub" style="margin-top:12px">Así queda el mensaje</div><pre id="bkP" style="white-space:pre-wrap;font:13px/1.45 system-ui,sans-serif;background:#f8fafc;border-radius:10px;padding:10px;margin:4px 0 0"></pre>' +
+    '<button class="big ok" id="bkOk" style="margin-top:10px">💾 Guardar</button><button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => {});
+  const val = () => ({ alias: $('#bkA').value.trim(), titular: $('#bkT').value.trim(), cbu: $('#bkC').value.replace(/\D/g, ''), banco: $('#bkB').value.trim() });
+  const prev = () => { $('#bkP').textContent = textoDeuda('Juan', 18500, val()); };
+  ['#bkA', '#bkT', '#bkC', '#bkB'].forEach(s => $(s).oninput = prev); prev();
+  $('#bkOk').onclick = async (e) => {
+    e.stopPropagation(); const v = val();
+    if (!v.alias || !v.titular) return alert('Poné el alias y el titular.');
+    if (v.cbu && v.cbu.length !== 22) return alert('El CBU/CVU tiene 22 números (o dejalo vacío).');
+    try { const r = await api('places/flex', { accion: 'banco', banco: v }); FLEX_BANCO = r.banco; ls.set('cen-banco', FLEX_BANCO); $('#modal').style.display = 'none'; modalAbierto = false; if (despues) despues(); else alert('✓ Datos guardados'); }
+    catch (er) { alert('No se pudo guardar: ' + er.message); }
+  };
+}
 async function mandarCuenta(c, pagoNuevo, dias) {
   try {
     const m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now());       // siempre lo último (con el pago recién registrado)
@@ -2376,7 +2457,8 @@ const AJ_GRUPOS = [
   ['👥 Clientes y precios', 'Tarifas, precio de cada cliente, cuentas y pagos', [
     ['cli', '👥', 'Clientes', 'Precio de cada uno (mayorista / minorista / propio) y alias'],
     ['tar', '💲', 'Tarifas por zona', 'Costo del cadete, mayorista y minorista'],
-    ['ctas', '💰', 'Cuentas y pagos', 'Cuánto debe cada uno, registrar pago, mandarle la cuenta'],
+    ['ctas', '💰', 'Cuentas y pagos', 'Cuánto debe cada uno, registrar pago, enviar deuda por WhatsApp'],
+    ['banco', '🏦', 'Datos para transferir', 'Alias, titular, CBU/CVU: salen en el mensaje de deuda'],
     ['gan', '📈', 'Ganancias', 'Por día y por zona']]],
   ['🛵 Servicios', 'Cadetes, PDFs y controles', [
     ['cads', '🏍', 'Cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno'],
@@ -2387,7 +2469,7 @@ const AJ_GRUPOS = [
   ['⚙ Sistema', 'Clave de esta app y borrar datos', [
     ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app'],
     ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave']]]];
-const AJ_ACC = { cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
+const AJ_ACC = { banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
   arch: () => verArchivos(), pdf: () => elegirFlexPdf(), reps: () => verReportes(), reset: () => verReset(), miclave: () => { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); } };
 let AJ_ABIERTOS = new Set(ls.get('cen-aj-abiertos', ['acc']));
 /* ---------- accesos: proveedores / clientes con acceso a "Mis paquetes" ----------
