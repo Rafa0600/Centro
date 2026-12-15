@@ -1145,10 +1145,7 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   const todos = m.movs.slice(), ant = todos.filter(x => x.t < desde), movs = todos.filter(x => x.t >= desde);
   const saldoAnt = ant.length ? ant[ant.length - 1].saldo : 0;
   const alto = (x) => x.tipo === 'cargo' ? 64 + zonasDe(x).length * 40 : x.nota ? 104 : 72;
-  // si debe: recuadro con los datos para transferir (alias, titular, CBU/CVU, banco)
-  const bk = FLEX_BANCO || {}, filasBk = m.saldo > 0 && bk.alias ? [['Alias', bk.alias], ['Titular', bk.titular], ['CBU/CVU', bk.cbu], ['Banco', bk.banco]].filter(x => x[1]) : [];
-  const BK = filasBk.length ? 110 + filasBk.length * 52 : 0;
-  const W = 1080, H0 = 600 + BK, H = H0 + (desde ? 80 : 0) + movs.reduce((a, x) => a + alto(x), 0) + 130;
+  const W = 1080, H0 = 600, H = H0 + (desde ? 80 : 0) + movs.reduce((a, x) => a + alto(x), 0) + 130;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
   g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
@@ -1160,19 +1157,8 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   txt(debe ? 'Saldo a pagar' : m.saldo < 0 ? 'Saldo a favor' : 'Cuenta al día', W / 2, 245, '600 38px system-ui', debe ? '#991b1b' : '#166534', 'center');
   txt(plata(Math.abs(m.saldo)), W / 2, 335, '800 92px system-ui', debe ? '#b91c1c' : '#15803d', 'center');
   if (pagoNuevo) txt('✓ Recibimos tu pago de ' + plata(pagoNuevo), W / 2, 388, '700 32px system-ui', '#166534', 'center');
-  if (BK) {
-    const y0 = 440;
-    g.fillStyle = '#e0f2fe'; g.beginPath(); g.roundRect(40, y0, W - 80, BK - 20, 28); g.fill();
-    txt('Para transferir', 80, y0 + 58, '800 36px system-ui', '#075985');
-    filasBk.forEach(([k, v], i) => {
-      const y = y0 + 118 + i * 52;
-      txt(k + ':', 80, y, '600 32px system-ui', '#475569');
-      txt(String(v), 290, y, (k === 'Alias' ? '800 38px' : '700 32px') + ' system-ui', '#0f172a');
-    });
-  }
   // envíos del período por zona
   const zp = {}; movs.filter(x => x.tipo === 'cargo').forEach(x => zonasDe(x).forEach(r => { zp[r.z] = (zp[r.z] || 0) + r.n; }));
-  g.save(); g.translate(0, BK);                       // lo de abajo se corre lo que ocupa el recuadro
   txt('Envíos: ' + (Object.keys(zp).length ? ['caba', 'c1', 'c2', 'c3', ''].filter(z => zp[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + zp[z]).join('  ·  ') : 'ninguno en el período'), 60, 470, '600 32px system-ui', '#334155');
   txt('Movimientos', 60, 540, '800 34px system-ui', '#0f172a'); txt('saldo', W - 70, 540, '700 28px system-ui', '#64748b', 'right');
   let y = 565, i = 0;
@@ -1192,7 +1178,6 @@ function cuentaPng(c, m, pagoNuevo, dias) {
     y += h;
   });
   if (!movs.length) txt('Sin movimientos en el período.', W / 2, y + 50, '500 30px system-ui', '#64748b', 'center');
-  g.restore();
   txt('Centro de Envío Más Que Blanco', W / 2, H - 45, '600 28px system-ui', '#94a3b8', 'center');
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
@@ -1203,7 +1188,7 @@ function textoDeuda(nombre, saldo, b) {
   b = b || {};
   return 'Hola ' + nombre + ', ¿cómo estás? Te informamos que tu saldo pendiente en Centro de Envío Más Que Blanco es de ' + plata(saldo) + ', correspondiente a tus envíos.\n\n' +
     'Podés realizar la transferencia a:\n\n' +
-    (b.alias ? 'Alias: ' + b.alias + '\n' : '') + (b.titular ? 'Titular: ' + b.titular + '\n' : '') +
+    (b.alias ? '👉 ALIAS (copialo y pegalo):\n\n' + b.alias + '\n\n' : '') + (b.titular ? 'Titular: ' + b.titular + '\n' : '') +
     (b.cbu ? (b.cbu.length === 22 && /^000/.test(b.cbu) ? 'CVU: ' : 'CBU/CVU: ') + b.cbu + '\n' : '') + (b.banco ? 'Banco / billetera: ' + b.banco + '\n' : '') +
     '\nUna vez realizada la transferencia, por favor envianos el comprobante. ¡Muchas gracias!';
 }
@@ -1235,7 +1220,7 @@ async function enviarDeuda(c, volver) {
     '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
     '<label class="mut" style="font-weight:700;display:block;margin-top:10px">Mensaje</label><textarea id="deTxt" rows="10" style="' + inp + 'font:14px/1.45 system-ui,sans-serif;resize:vertical">' + esc(txt0) + '</textarea>' +
     '<button class="big ok" id="deFoto" style="margin-top:10px;background:#25d366">📸 Enviar foto del reporte + mensaje</button>' +
-    '<div class="mut" style="font-size:12px;margin-top:2px;text-align:center">La foto con el detalle de la deuda y, abajo, el mensaje con el alias. Elegís WhatsApp y el contacto.</div>' +
+    '<div class="mut" style="font-size:12px;margin-top:2px;text-align:center">La foto del reporte (igual que siempre) y, abajo, el mensaje con el total y el alias. Elegís WhatsApp y el contacto.</div>' +
     '<button class="big" id="deAl" style="margin-top:8px;background:#0d47a1;color:#fff">🔑 Mandar el alias solo (se copia con un toque)</button>' +
     '<div id="deOk" class="mut" style="display:none;margin-top:6px;background:#dcfce7;color:#166534;border-radius:10px;padding:8px;font-weight:700;text-align:center"></div>' +
     '<details style="margin-top:8px"><summary class="mut" style="font-weight:700;cursor:pointer">Otras opciones</summary>' +
