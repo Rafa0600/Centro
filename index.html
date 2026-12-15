@@ -1145,7 +1145,10 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   const todos = m.movs.slice(), ant = todos.filter(x => x.t < desde), movs = todos.filter(x => x.t >= desde);
   const saldoAnt = ant.length ? ant[ant.length - 1].saldo : 0;
   const alto = (x) => x.tipo === 'cargo' ? 64 + zonasDe(x).length * 40 : x.nota ? 104 : 72;
-  const W = 1080, H0 = 600, H = H0 + (desde ? 80 : 0) + movs.reduce((a, x) => a + alto(x), 0) + 130;
+  // si debe: recuadro con los datos para transferir (alias, titular, CBU/CVU, banco)
+  const bk = FLEX_BANCO || {}, filasBk = m.saldo > 0 && bk.alias ? [['Alias', bk.alias], ['Titular', bk.titular], ['CBU/CVU', bk.cbu], ['Banco', bk.banco]].filter(x => x[1]) : [];
+  const BK = filasBk.length ? 110 + filasBk.length * 52 : 0;
+  const W = 1080, H0 = 600 + BK, H = H0 + (desde ? 80 : 0) + movs.reduce((a, x) => a + alto(x), 0) + 130;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
   g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
@@ -1157,8 +1160,19 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   txt(debe ? 'Saldo a pagar' : m.saldo < 0 ? 'Saldo a favor' : 'Cuenta al día', W / 2, 245, '600 38px system-ui', debe ? '#991b1b' : '#166534', 'center');
   txt(plata(Math.abs(m.saldo)), W / 2, 335, '800 92px system-ui', debe ? '#b91c1c' : '#15803d', 'center');
   if (pagoNuevo) txt('✓ Recibimos tu pago de ' + plata(pagoNuevo), W / 2, 388, '700 32px system-ui', '#166534', 'center');
+  if (BK) {
+    const y0 = 440;
+    g.fillStyle = '#e0f2fe'; g.beginPath(); g.roundRect(40, y0, W - 80, BK - 20, 28); g.fill();
+    txt('Para transferir', 80, y0 + 58, '800 36px system-ui', '#075985');
+    filasBk.forEach(([k, v], i) => {
+      const y = y0 + 118 + i * 52;
+      txt(k + ':', 80, y, '600 32px system-ui', '#475569');
+      txt(String(v), 290, y, (k === 'Alias' ? '800 38px' : '700 32px') + ' system-ui', '#0f172a');
+    });
+  }
   // envíos del período por zona
   const zp = {}; movs.filter(x => x.tipo === 'cargo').forEach(x => zonasDe(x).forEach(r => { zp[r.z] = (zp[r.z] || 0) + r.n; }));
+  g.save(); g.translate(0, BK);                       // lo de abajo se corre lo que ocupa el recuadro
   txt('Envíos: ' + (Object.keys(zp).length ? ['caba', 'c1', 'c2', 'c3', ''].filter(z => zp[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + zp[z]).join('  ·  ') : 'ninguno en el período'), 60, 470, '600 32px system-ui', '#334155');
   txt('Movimientos', 60, 540, '800 34px system-ui', '#0f172a'); txt('saldo', W - 70, 540, '700 28px system-ui', '#64748b', 'right');
   let y = 565, i = 0;
@@ -1178,6 +1192,7 @@ function cuentaPng(c, m, pagoNuevo, dias) {
     y += h;
   });
   if (!movs.length) txt('Sin movimientos en el período.', W / 2, y + 50, '500 30px system-ui', '#64748b', 'center');
+  g.restore();
   txt('Centro de Envío Más Que Blanco', W / 2, H - 45, '600 28px system-ui', '#94a3b8', 'center');
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
@@ -1220,6 +1235,7 @@ async function enviarDeuda(c, volver) {
     '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
     '<label class="mut" style="font-weight:700;display:block;margin-top:10px">Mensaje</label><textarea id="deTxt" rows="10" style="' + inp + 'font:14px/1.45 system-ui,sans-serif;resize:vertical">' + esc(txt0) + '</textarea>' +
     '<button class="big ok" id="deWa" style="margin-top:10px;background:#25d366">💬 Abrir WhatsApp</button>' +
+    '<button class="big" id="deFoto" style="margin-top:8px;background:#0d47a1;color:#fff">📸 Mandar con la foto de la cuenta</button>' +
     '<button class="big" id="deCp" style="margin-top:8px;background:#1e293b;color:#fff">📋 Copiar mensaje</button>' +
     '<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Solo informa la deuda: no marca nada como pagado.</div>' +
     '<button class="big sec" id="deV" style="margin-top:8px">← Volver</button>', () => {});
@@ -1236,6 +1252,16 @@ async function enviarDeuda(c, volver) {
     guardarTel();
   };
   $('#deCp').onclick = (e) => { e.stopPropagation(); copiar($('#deTxt').value, $('#deCp')); guardarTel(); };
+  $('#deFoto').onclick = async (e) => {
+    e.stopPropagation(); guardarTel(); const t = $('#deTxt').value, btn = $('#deFoto');
+    try {
+      const file = new File([await cuentaPng(c, m, 0, 0)], 'Cuenta ' + nombre + '.png', { type: 'image/png' });
+      try { await navigator.clipboard.writeText(t); } catch (_) {}
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: t }); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      btn.textContent = '✓ Foto bajada y mensaje copiado';
+    } catch (er) { if (er && er.name !== 'AbortError') alert('No se pudo: ' + er.message); }
+  };
   $('#deV').onclick = (e) => { e.stopPropagation(); guardarTel(); $('#modal').style.display = 'none'; modalAbierto = false; if (volver) volver(); };
 }
 // 🏦 datos para transferir: se cargan una vez y los usan todos los mensajes de deuda
@@ -1262,9 +1288,11 @@ async function mandarCuenta(c, pagoNuevo, dias) {
   try {
     const m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now());       // siempre lo último (con el pago recién registrado)
     const file = new File([await cuentaPng(c, m, pagoNuevo, dias)], 'Cuenta ' + nombreCli(c) + '.png', { type: 'image/png' });
-    const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? 'Saldo a pagar: ' + plata(m.saldo) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
+    const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? (FLEX_BANCO.alias ? (pagoNuevo ? '\n\n' : '') + textoDeuda(nombreCli(c), m.saldo, FLEX_BANCO) : 'Saldo a pagar: ' + plata(m.saldo)) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
+    try { await navigator.clipboard.writeText(txt); } catch (_) {}                  // queda copiado para pegarlo aparte
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: txt }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    alert('Se bajó la foto de la cuenta y el mensaje quedó copiado: pegalo en WhatsApp.');
   } catch (e) { if (e && e.name !== 'AbortError') alert('No se pudo: ' + e.message); }
 }
 /* ---- 📄 PDF Flex subido desde el centro (de cualquier vendedor) ---- */
