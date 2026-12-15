@@ -1234,9 +1234,13 @@ async function enviarDeuda(c, volver) {
     '<label class="mut" style="font-weight:700">WhatsApp del cliente</label><input id="deTel" inputmode="tel" placeholder="ej. 11 5555-1234" value="' + esc(cl.tel || '') + '" style="' + inp + '">' +
     '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
     '<label class="mut" style="font-weight:700;display:block;margin-top:10px">Mensaje</label><textarea id="deTxt" rows="10" style="' + inp + 'font:14px/1.45 system-ui,sans-serif;resize:vertical">' + esc(txt0) + '</textarea>' +
-    '<button class="big ok" id="deWa" style="margin-top:10px;background:#25d366">💬 Abrir WhatsApp</button>' +
-    '<button class="big" id="deFoto" style="margin-top:8px;background:#0d47a1;color:#fff">📸 Mandar con la foto de la cuenta</button>' +
-    '<button class="big" id="deCp" style="margin-top:8px;background:#1e293b;color:#fff">📋 Copiar mensaje</button>' +
+    '<button class="big ok" id="deFoto" style="margin-top:10px;background:#25d366">📸 Enviar foto del reporte + mensaje</button>' +
+    '<div class="mut" style="font-size:12px;margin-top:2px;text-align:center">La foto con el detalle de la deuda y, abajo, el mensaje con el alias. Elegís WhatsApp y el contacto.</div>' +
+    '<button class="big" id="deAl" style="margin-top:8px;background:#0d47a1;color:#fff">🔑 Mandar el alias solo (se copia con un toque)</button>' +
+    '<div id="deOk" class="mut" style="display:none;margin-top:6px;background:#dcfce7;color:#166534;border-radius:10px;padding:8px;font-weight:700;text-align:center"></div>' +
+    '<details style="margin-top:8px"><summary class="mut" style="font-weight:700;cursor:pointer">Otras opciones</summary>' +
+    '<button class="big" id="deWa" style="margin-top:8px;background:#e2e8f0;color:#0f172a">💬 Solo el mensaje al número (sin foto)</button>' +
+    '<button class="big" id="deCp" style="margin-top:8px;background:#1e293b;color:#fff">📋 Copiar mensaje</button></details>' +
     '<div class="mut" style="text-align:center;margin-top:6px;font-size:12px">Solo informa la deuda: no marca nada como pagado.</div>' +
     '<button class="big sec" id="deV" style="margin-top:8px">← Volver</button>', () => {});
   const guardarTel = async () => {
@@ -1252,14 +1256,25 @@ async function enviarDeuda(c, volver) {
     guardarTel();
   };
   $('#deCp').onclick = (e) => { e.stopPropagation(); copiar($('#deTxt').value, $('#deCp')); guardarTel(); };
+  // el alias SOLO en un mensaje: en WhatsApp lo mantiene apretado → Copiar y sale exacto, sin tener que seleccionar
+  $('#deAl').onclick = (e) => {
+    e.stopPropagation(); const n = telWa($('#deTel').value);
+    if ($('#deTel').value.trim() && !n) return alert('Revisá el número (con código de área).');
+    window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(FLEX_BANCO.alias), '_blank'); guardarTel();
+  };
   $('#deFoto').onclick = async (e) => {
     e.stopPropagation(); guardarTel(); const t = $('#deTxt').value, btn = $('#deFoto');
     try {
       const file = new File([await cuentaPng(c, m, 0, 0)], 'Cuenta ' + nombre + '.png', { type: 'image/png' });
-      try { await navigator.clipboard.writeText(t); } catch (_) {}
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: t }); return; }
+      try { await navigator.clipboard.writeText(t); } catch (_) {}                 // por si WhatsApp no pega el texto junto a la foto
+      const ok = $('#deOk'); ok.style.display = 'block';
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: t });
+        ok.innerHTML = '✓ Foto + mensaje mandados.<br><span style="font-weight:500">Si el mensaje no salió junto a la foto, ya está copiado: en el chat mantené apretado → Pegar.<br>Para que copie el alias fácil, tocá «🔑 Mandar el alias solo».</span>';
+        return;
+      }
       const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-      btn.textContent = '✓ Foto bajada y mensaje copiado';
+      ok.innerHTML = '✓ Se bajó la foto y el mensaje quedó copiado.<br><span style="font-weight:500">En WhatsApp Web: adjuntá la foto y pegá el mensaje (Ctrl+V) como texto de la foto.</span>';
     } catch (er) { if (er && er.name !== 'AbortError') alert('No se pudo: ' + er.message); }
   };
   $('#deV').onclick = (e) => { e.stopPropagation(); guardarTel(); $('#modal').style.display = 'none'; modalAbierto = false; if (volver) volver(); };
