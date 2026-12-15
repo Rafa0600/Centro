@@ -187,10 +187,22 @@
   .big.sec { background:#eef1f5; color:var(--tx); }
   @keyframes nuevo { from { background:#fff59d; } to { background:transparent; } }
   /* ⚙ ajustes: proveedores con acceso */
-  .aj { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
+  .aj { position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
   .aj .hoja { background:var(--bg); width:100%; max-width:560px; max-height:92vh; overflow:auto; border-radius:18px 18px 0 0; padding:14px 14px calc(16px + env(safe-area-inset-bottom)); }
   .aj h3 { margin:2px 2px 10px; font-size:18px; display:flex; align-items:center; justify-content:space-between; }
   .aj .sec { font-size:12px; font-weight:800; color:var(--mut); text-transform:uppercase; margin:14px 2px 6px; }
+  .aj details.grp { background:#fff; border-radius:14px; padding:4px 10px 10px; margin-top:10px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .aj details.grp > summary { cursor:pointer; list-style:none; font:800 16px system-ui,sans-serif; padding:10px 22px 6px 2px; display:block; position:relative; }
+  .aj details.grp > summary::-webkit-details-marker { display:none; }
+  .aj details.grp > summary::after { content:'▾'; position:absolute; right:4px; top:10px; color:var(--mut); }
+  .aj details.grp:not([open]) > summary::after { content:'▸'; }
+  .aj details.grp > summary small { display:block; font-weight:600; color:var(--mut); font-size:12px; margin-top:2px; }
+  .cpy { display:flex; align-items:center; gap:8px; background:#f1f5f9; border-radius:12px; padding:10px 12px; margin-top:8px; }
+  .cpy span { flex:1; min-width:0; } .cpy span small { display:block; color:var(--mut); font-size:12px; } .cpy span b { font:800 18px ui-monospace,monospace; word-break:break-all; }
+  .cpy button { border:0; border-radius:10px; padding:9px 12px; font:700 14px system-ui,sans-serif; background:#1e293b; color:#fff; cursor:pointer; white-space:nowrap; }
+  .arch { display:flex; gap:10px; align-items:center; background:#fff; border-radius:12px; padding:10px; margin-top:6px; }
+  .arch .ti { font-size:22px; } .arch div { flex:1; min-width:0; } .arch b { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .arch small { color:var(--mut); font-size:12px; } .arch button { border:0; border-radius:10px; padding:8px 12px; font:700 14px system-ui,sans-serif; background:var(--az,#1976d2); color:#fff; cursor:pointer; }
   .acc { background:#fff; border-radius:14px; padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,.07); }
   .acc.off { opacity:.6; }
   .acc .cab { display:flex; align-items:center; gap:8px; }
@@ -230,6 +242,9 @@
   #scan .provs button { width:auto; flex:0 0 auto; margin:0; border:0; border-radius:999px; padding:8px 12px; font:700 14px system-ui,sans-serif; background:#1e3a8a; color:#fff; }
   #scan .provs button b { background:rgba(255,255,255,.2); border-radius:999px; padding:1px 7px; margin-left:4px; }
   #scan .provs button.cero { background:#374151; color:#cbd5e1; }
+  #scan .provs button.on { background:#16a34a; color:#fff; box-shadow:0 0 0 3px #bbf7d0; }
+  #scan .empezar { display:block; width:100%; margin-top:8px; border:0; border-radius:12px; padding:12px; font:800 17px system-ui,sans-serif; background:#16a34a; color:#fff; }
+  #scan .sumar { display:inline-block; margin-top:6px; font-size:13px; color:#93c5fd; text-decoration:underline; cursor:pointer; }
   #scan .res { background:#111; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
   #scan .ult { border-radius:14px; padding:12px 14px; font-size:16px; line-height:1.3; background:#1f2937; min-height:64px; }
   #scan .ult.ok { background:#14532d; } #scan .ult.ya { background:#713f12; } #scan .ult.mal { background:#7f1d1d; }
@@ -261,7 +276,7 @@
 </head>
 <body>
 <header>
-  <div class="top"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🏬 Más Que Blanco</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Clave">⚙</button></div>
+  <div class="top"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🏬 Más Que Blanco</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Ajustes">⚙</button></div>
 </header>
 <nav>
   <button data-tab="cen" class="on"><span>📦</span>En el centro</button>
@@ -614,7 +629,7 @@ function pintarFlex() {
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
   if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
-  $('#actYa').onclick = cargarFlex; $('#fxMas').onclick = verMasFlex;
+  $('#actYa').onclick = cargarFlex; $('#fxMas').onclick = () => abrirAjustes();
   $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta');
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
   $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
@@ -1258,7 +1273,7 @@ async function leerFlexPdf(files) {
     (v.nuevos.length ? '<button class="big ok" data-m="ok" style="margin-top:12px">✓ Ya están acá (llegaron)</button><button class="big" data-m="pend" style="margin-top:8px;background:#e65100;color:#fff">📦 Las traen después (por controlar)</button>' : '') +
     '<button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', async (r) => {
       if (r !== 'ok' && r !== 'pend') return;
-      try { const j = await api('places/flex', { accion: 'subir', items, nombre, llegaron: r === 'ok' }); await cargarFlex(); alert('Cargadas: ' + j.nuevos.length + (r === 'ok' ? ' (ya en el centro ✓)' : ' (por controlar)')); }
+      try { const j = await api('places/flex', { accion: 'subir', items, nombre, llegaron: r === 'ok' }); guardarPdfsCentro(files, 'flex', Object.keys(cp).join(', '), j.nuevos.length); await cargarFlex(); alert('Cargadas: ' + j.nuevos.length + (r === 'ok' ? ' (ya en el centro ✓)' : ' (por controlar)')); }
       catch (e) { alert('No se pudo subir: ' + e.message); }
     });
 }
@@ -1368,7 +1383,7 @@ async function scCodigoFlex(id, ahora) {
   const det = x ? ' · ' + esc(x.dest || '') + ' ' + znChip(x.zona) : '';
   if (!VJ) {
     if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en los Flex subidos<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
-    nuevoViaje(x.prov);
+    nuevoViaje(SC.sel && SC.sel.size ? [...SC.sel] : x.prov);
   }
   const esp = VJ.esp.find(e => e.id === id);
   if (VJ.ok[id] || VJ.otros.some(o => o.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>↺ Ya lo escaneaste' + det); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
@@ -1378,7 +1393,7 @@ async function scCodigoFlex(id, ahora) {
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + det + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
     scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
   }
-  if (x && x.estado === 'ok' && x.prov === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + det); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (x && x.estado === 'ok' && vjTiene(x.prov)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + det); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en los Flex subidos<br><small>No cuenta para este control</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
   VJ.otros.push({ id, prov: x.prov, t: ahora }); guardarVj(); scTotal();
   scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>✋ Es de <b>' + esc(x.prov) + '</b>' + det + '<br><small>Va al reporte como "trajo además"</small>');
@@ -1431,7 +1446,7 @@ async function masivo(acc, btn) {
           : acc === 'no' ? { noLlego: parte.map(x => ({ id: x.id, prov: x.prov || '' })) } : { quitar: parte.map(x => ({ id: x.id })) };
         await api('places/ctl', body);
         parte.forEach(x => { if (acc === 'quitar') delete CTL[x.id]; else CTL[x.id] = { e: acc === 'ok' ? 'ok' : 'falta', t, p: x.prov || '' }; });
-        if (acc === 'no' && VJ && VJ.prov === prov) { parte.forEach(x => { if (!VJ.esp.some(e => e.id === x.id)) VJ.esp.push({ id: x.id, t: x.t || 0 }); }); guardarVj(); }
+        if (acc === 'no' && VJ && vjTiene(prov)) { parte.forEach(x => { if (!VJ.esp.some(e => e.id === x.id)) VJ.esp.push({ id: x.id, t: x.t || 0, prov }); }); guardarVj(); }
       }
     }
     sonar(true);
@@ -1460,7 +1475,7 @@ function tocarCtl(id, provDado, desdePorLl) {
     try {
       if (q === 'si') { await api('places/ctl', { ok: [{ id, prov: x.prov || '', t }] }); CTL[id] = { e: 'ok', t, p: x.prov || '' }; }
       else { await api('places/ctl', { noLlego: [{ id, prov: x.prov || '' }] }); CTL[id] = { e: 'falta', t, p: x.prov || '' }; }
-      if (VJ && !VJ.esp.some(e => e.id === id) && q === 'no2' && REC.includes(x) && provDe(x) === VJ.prov) { VJ.esp.push({ id, t: x.t || 0 }); guardarVj(); }
+      if (VJ && !VJ.esp.some(e => e.id === id) && q === 'no2' && REC.includes(x) && vjTiene(provDe(x))) { VJ.esp.push({ id, t: x.t || 0, prov: provDe(x) }); guardarVj(); }
       pintarRec(); sonar(true); if (desdePorLl) verPorLlegar();
     } catch (e) { alert('No se pudo: ' + e.message); }
   });
@@ -1615,25 +1630,52 @@ function scMostrar(cl, html) {
 const porApp = (id) => !!(PORLL && PORLL.dentro && id in PORLL.dentro);
 const recPend = (r) => /^\d{11}$/.test(r.id) && ((r.id in NOMBRES) || porApp(r.id) || (CTL[r.id] && CTL[r.id].e === 'falta')) && !(CTL[r.id] && CTL[r.id].e === 'ok');
 function pendientesDe(prov) { return REC.filter(r => provDe(r) === prov && recPend(r)); }
-function nuevoViaje(prov) {
-  if (SC && SC.flex) VJ = { tipo: 'flex', prov, inicio: Date.now(), esp: pendientesFlex(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
-  else VJ = { prov, inicio: Date.now(), esp: pendientesDe(prov).map(r => ({ id: r.id, t: r.t || 0 })), ok: {}, otros: [] };
+// uno o VARIOS proveedores juntos (ej.: un cliente con 3 cuentas de ML): lo pendiente de todos se suma y se escanea mezclado
+const espDe = (p) => (SC && SC.flex ? pendientesFlex(p) : pendientesDe(p)).map(r => ({ id: r.id, t: r.t || 0, prov: p }));
+function nuevoViaje(provs) {
+  provs = [...new Set([].concat(provs).filter(Boolean))];
+  VJ = { prov: provs.join(' + '), provs, inicio: Date.now(), esp: [].concat(...provs.map(espDe)), ok: {}, otros: [] };
+  if (SC && SC.flex) VJ.tipo = 'flex';
+  if (SC) SC.sel = new Set();
+  guardarVj();
+}
+const vjProvs = () => (VJ && (VJ.provs || [VJ.prov])) || [];
+const vjTiene = (p) => vjProvs().includes(p);
+function sumarAlViaje(p) {                       // ➕ otro proveedor al control que ya está en marcha
+  if (!VJ || vjTiene(p)) return;
+  const ya = new Set(VJ.esp.map(e => e.id));
+  VJ.provs = vjProvs().concat(p); VJ.prov = VJ.provs.join(' + ');
+  espDe(p).forEach(e => { if (!ya.has(e.id)) VJ.esp.push(e); });
+  // lo que ya escaneaste de ese proveedor como "trajo además" pasa a contar
+  VJ.otros = VJ.otros.filter(o => { if (o.prov === p && VJ.esp.some(e => e.id === o.id)) { VJ.ok[o.id] = o.t; return false; } return true; });
   guardarVj();
 }
 // sin control empezado: elegir el proveedor (alias) a mano, o escanear el primero
-function scElegir() {
-  const provs = (SC && SC.flex ? [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length }))
+function provsParaElegir(fuera) {
+  return (SC && SC.flex ? [...new Set(FLEX.map(x => x.prov))].map(p => ({ p, n: pendientesFlex(p).length }))
     : [...new Set(REC.map(provDe))].filter(p => p !== 'Sin proveedor' && p !== 'Devoluciones').map(p => ({ p, n: pendientesDe(p).length })))
-    .sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+    .filter(x => !(fuera || []).includes(x.p)).sort((a, b) => b.n - a.n || a.p.localeCompare(b.p));
+}
+function scElegir() {
+  const provs = provsParaElegir(), sel = (SC && SC.sel) || new Set();
   if (!provs.length) return '<div style="font-size:14px;font-weight:600;opacity:.75">' + (SC && SC.flex ? 'No hay Flex subidos para controlar' : 'Escaneá el primero') + '</div>';
-  return '<div style="font-size:14px;font-weight:600;opacity:.75">Elegí el proveedor o escaneá el primero</div>' +
-    '<div class="provs">' + provs.map(x => '<button data-prov="' + esc(x.p) + '"' + (x.n ? '' : ' class="cero"') + '>' + esc(x.p) + ' <b>' + x.n + '</b></button>').join('') + '</div>';
+  const n = provs.filter(x => sel.has(x.p)).reduce((a, x) => a + x.n, 0);
+  return '<div style="font-size:14px;font-weight:600;opacity:.75">Tocá uno o varios proveedores (se controlan juntos) o escaneá el primero</div>' +
+    '<div class="provs">' + provs.map(x => '<button data-prov="' + esc(x.p) + '" class="' + (sel.has(x.p) ? 'on' : x.n ? '' : 'cero') + '">' + (sel.has(x.p) ? '✓ ' : '') + esc(x.p) + ' <b>' + x.n + '</b></button>').join('') + '</div>' +
+    (sel.size ? '<button class="empezar" data-empezar>🔫 Controlar ' + n + ' paquete' + (n === 1 ? '' : 's') + (sel.size > 1 ? ' · ' + sel.size + ' proveedores juntos' : '') + '</button>' : '');
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('#scTot [data-prov]'); if (!b || VJ || !SC || SC.alta) return;
-  audio(); nuevoViaje(b.dataset.prov); scTotal();
-  scMostrar('', 'Controlando <b>' + esc(VJ.prov) + '</b>: ' + VJ.esp.length + ' para controlar. Escaneá.');
-  if (SC.modo === 'lector') $('#scIn').focus();
+  if (!SC || SC.alta || SC.ret) return;
+  const b = e.target.closest('#scTot [data-prov]'), go = e.target.closest('#scTot [data-empezar]');
+  const sp = e.target.closest('#scTot [data-sumprov]'), sm = e.target.closest('#scTot [data-sumar]');
+  if (sm && VJ) { SC.sumando = !SC.sumando; scTotal(); return; }
+  if (sp && VJ) { audio(); sumarAlViaje(sp.dataset.sumprov); SC.sumando = false; scTotal(); scMostrar('', 'Sumado <b>' + esc(sp.dataset.sumprov) + '</b>: ahora son ' + VJ.esp.length + ' para controlar.'); if (SC.modo === 'lector') $('#scIn').focus(); return; }
+  if (b && !VJ) { SC.sel = SC.sel || new Set(); SC.sel.has(b.dataset.prov) ? SC.sel.delete(b.dataset.prov) : SC.sel.add(b.dataset.prov); audio(); scTotal(); if (SC.modo === 'lector') $('#scIn').focus(); return; }
+  if (go && !VJ && SC.sel && SC.sel.size) {
+    audio(); nuevoViaje([...SC.sel]); scTotal();
+    scMostrar('', 'Controlando <b>' + esc(VJ.prov) + '</b>: ' + VJ.esp.length + ' para controlar. Escaneá' + (VJ.provs.length > 1 ? ' todo mezclado.' : '.'));
+    if (SC.modo === 'lector') $('#scIn').focus();
+  }
 });
 function scTotal() {
   if (SC && SC.ret) {
@@ -1645,9 +1687,13 @@ function scTotal() {
   }
   if (SC && SC.alta) { $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🔫 Flex sueltos</div>' + (SC.n || 0) + ' cargados <small>· ' + plata(SC.altaTot || 0) + '</small>'; return; }
   if (!VJ) { $('#scTot').innerHTML = scElegir(); return; }
-  const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length;
+  const n = VJ.esp.filter(x => VJ.ok[x.id]).length, tot = VJ.esp.length, PV = vjProvs();
+  const otrosP = SC && SC.sumando ? provsParaElegir(PV) : [];
   $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">' + esc(VJ.prov) + '</div>✓ ' + n + ' de ' + tot + ' <small>· quedan ' + (tot - n) + '</small>' +
-    (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro proveedor</small>' : '');
+    (VJ.otros.length ? ' <small style="color:#fdba74">· ' + VJ.otros.length + ' de otro proveedor</small>' : '') +
+    (PV.length > 1 ? '<div style="font-size:12px;opacity:.8;margin-top:2px">' + PV.map(p => { const E = VJ.esp.filter(e => (e.prov || VJ.prov) === p); return esc(p) + ' ' + E.filter(e => VJ.ok[e.id]).length + '/' + E.length; }).join(' · ') + '</div>' : '') +
+    (SC && !SC.alta && !SC.ret ? '<div><span class="sumar" data-sumar>' + (SC.sumando ? '✕ cerrar' : '➕ Sumar otro proveedor a este control') + '</span></div>' : '') +
+    (otrosP.length ? '<div class="provs">' + otrosP.map(x => '<button data-sumprov="' + esc(x.p) + '"' + (x.n ? '' : ' class="cero"') + '>＋ ' + esc(x.p) + ' <b>' + x.n + '</b></button>').join('') + '</div>' : '');
 }
 function scFlash(cl) { const f = $('#scFlash'); f.className = 'flash'; void f.offsetWidth; f.className = 'flash ' + cl; }
 // vibración: Android con vibrate(); iPhone (iOS 18+) no tiene vibrate, pero tocar un interruptor "switch" da un golpecito háptico
@@ -1679,8 +1725,8 @@ async function scCodigo(raw) {
   const antes = CTL[id] && CTL[id].e === 'ok';
   if (!VJ) {
     if (!x) { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ No figura en la lista del centro' + (STOCK_ACT ? ' <span style="opacity:.75">(lista ' + hace(STOCK_ACT, Date.now()) + ')</span>' : '') + '<br><small>Escaneá otro para empezar</small>'); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return; }
-    // primer paquete: de él sale el proveedor. Lo que hay que controlar = lo de ese proveedor que todavía no está ✓
-    nuevoViaje(prov);
+    // primer paquete: de él sale el proveedor (o los que ya tocaste). Lo que hay que controlar = lo de esos que todavía no está ✓
+    nuevoViaje(SC.sel && SC.sel.size ? [...SC.sel] : prov);
   }
   const esp = VJ.esp.find(e => e.id === id);
   if (VJ.ok[id] || VJ.otros.some(o => o.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>↺ Ya lo escaneaste' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
@@ -1690,8 +1736,8 @@ async function scCodigo(raw) {
     scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + n + ' de ' + tot + nom + (n === tot ? ' · <b>¡llegaron todos!</b>' : ''));
     scHist(id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true); return;
   }
-  if (x && provDe(x) === VJ.prov && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scTotal(); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
-  if (x && antes && provDe(x) === VJ.prov) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (x && vjTiene(provDe(x)) && !porPdf(id) && !antes) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Entró por el local: no hace falta controlarlo'); scTotal(); scHist(id, 'ya'); scFlash('ya'); bip(); return; }
+  if (x && antes && vjTiene(provDe(x))) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba controlado de antes' + nom); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   // no está en la lista del centro (ya despachado, PDF viejo) o sin proveedor anotado: se avisa y NO va al reporte
   if (!x || prov === 'Sin proveedor' || prov === 'Devoluciones') {
     scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + (x ? 'No tiene proveedor anotado' : 'No figura en la lista del centro (¿ya despachado?)') + nom + '<br><small>No cuenta para este control</small>');
@@ -1775,7 +1821,9 @@ $('#scFin').onclick = async () => {
   if (SC && SC.alta) { const n = SC.n, tot = SC.altaTot || 0; cerrarScan(); if (n) alert('🔫 Flex sueltos: ' + n + ' cargados · ' + plata(tot)); return; }
   if (!VJ) { cerrarScan(); return; }
   const fal = VJ.esp.filter(e => !VJ.ok[e.id]), n = VJ.esp.length - fal.length;
-  if (!confirm('Control de ' + VJ.prov + '\n\nLlegaron ' + n + ' de ' + VJ.esp.length + (fal.length ? '\nFALTAN ' + fal.length : '\n✅ Llegaron todos') + (VJ.otros.length ? '\nTrajo además ' + VJ.otros.length : '') + '\n\n¿Cerrar el control? (queda guardado y se arma el reporte)')) return;
+  const provEsp = (id) => ((VJ.esp.find(e => e.id === id) || {}).prov) || VJ.prov;
+  const porProv = vjProvs().length > 1 ? vjProvs().map(p => { const E = VJ.esp.filter(e => (e.prov || VJ.prov) === p); return { prov: p, total: E.length, llegaron: E.filter(e => VJ.ok[e.id]).length }; }) : null;
+  if (!confirm('Control de ' + VJ.prov + '\n\nLlegaron ' + n + ' de ' + VJ.esp.length + (porProv ? '\n' + porProv.map(x => '· ' + x.prov + ': ' + x.llegaron + ' de ' + x.total).join('\n') : '') + (fal.length ? '\nFALTAN ' + fal.length : '\n✅ Llegaron todos') + (VJ.otros.length ? '\nTrajo además ' + VJ.otros.length : '') + '\n\n¿Cerrar el control? (queda guardado y se arma el reporte)')) return;
   const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
   if (VJ.tipo === 'flex') {
     try {
@@ -1784,7 +1832,7 @@ $('#scFin').onclick = async () => {
       FLEX.forEach(f => { if (VJ.ok[f.id] || otros.includes(f.id)) { f.estado = 'ok'; f.tc = t; } else if (fal.some(e => e.id === f.id) && f.estado !== 'ok') { f.estado = 'falta'; f.tc = t; } });
       ls.set('cen-flex', FLEX);
       const recib = VJ.esp.filter(e => VJ.ok[e.id]);
-      const r = { flex: true, prov: VJ.prov, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
+      const r = { flex: true, prov: VJ.prov, porProv, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
         faltan: fal.map(e => ({ id: e.id, t: e.t, nom: nomFlex(e.id) })),
         agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: nomFlex(o.id) })),
         recibidos: recib.map(e => ({ id: e.id, nom: nomFlex(e.id) })),
@@ -1799,13 +1847,13 @@ $('#scFin').onclick = async () => {
   try {
     const t = Date.now(), enLista = VJ.otros.filter(o => o.prov);
     await api('places/ctl', {
-      ok: Object.keys(VJ.ok).map(id => ({ id, prov: VJ.prov, t: VJ.ok[id] })).concat(enLista.map(o => ({ id: o.id, prov: o.prov, t: o.t }))),
-      falta: fal.map(e => ({ id: e.id, prov: VJ.prov })) });
-    Object.keys(VJ.ok).forEach(id => { CTL[id] = { e: 'ok', t: VJ.ok[id], p: VJ.prov }; });
+      ok: Object.keys(VJ.ok).map(id => ({ id, prov: provEsp(id), t: VJ.ok[id] })).concat(enLista.map(o => ({ id: o.id, prov: o.prov, t: o.t }))),
+      falta: fal.map(e => ({ id: e.id, prov: e.prov || VJ.prov })) });
+    Object.keys(VJ.ok).forEach(id => { CTL[id] = { e: 'ok', t: VJ.ok[id], p: provEsp(id) }; });
     enLista.forEach(o => { CTL[o.id] = { e: 'ok', t: o.t, p: o.prov }; });
-    fal.forEach(e => { if (!(CTL[e.id] && CTL[e.id].e === 'ok')) CTL[e.id] = { e: 'falta', t, p: VJ.prov }; });
+    fal.forEach(e => { if (!(CTL[e.id] && CTL[e.id].e === 'ok')) CTL[e.id] = { e: 'falta', t, p: e.prov || VJ.prov }; });
     await bajarNombres();
-    const r = { prov: VJ.prov, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
+    const r = { prov: VJ.prov, porProv, inicio: VJ.inicio, fin: t, total: VJ.esp.length, llegaron: n,
       faltan: fal.map(e => ({ id: e.id, t: e.t, nom: NOMBRES[e.id] || '' })),
       agregados: VJ.otros.map(o => ({ id: o.id, prov: o.prov, nom: NOMBRES[o.id] || '' })),
       recibidos: VJ.esp.filter(e => VJ.ok[e.id]).map(e => ({ id: e.id, nom: NOMBRES[e.id] || '' })) };
@@ -1941,6 +1989,7 @@ function verReporte(r) {
   modal('<div style="font-size:20px;font-weight:800">' + (fal.length ? '❌' : '✅') + ' ' + esc(r.prov) + ' — ' + (fal.length ? 'faltan ' + fal.length : 'llegaron todos') + '</div>' +
     '<div class="mut">' + fechaLarga(r.fin) + ' ' + hhmm(r.fin) + '</div>' +
     '<div class="kpis"><div class="kpi"><b>' + r.total + '</b><span>cargados</span></div><div class="kpi"><b style="color:var(--ok)">' + r.llegaron + '</b><span>llegaron</span></div><div class="kpi"><b style="color:' + (fal.length ? 'var(--mal)' : 'var(--ok)') + '">' + fal.length + '</b><span>faltan</span></div></div>' +
+    (r.porProv ? '<div style="margin-top:8px;font-size:14px">' + r.porProv.map(x => '<div>· <b>' + esc(x.prov) + '</b>: llegaron ' + x.llegaron + ' de ' + x.total + (x.total - x.llegaron ? ' <b style="color:var(--mal)">(faltan ' + (x.total - x.llegaron) + ')</b>' : ' ✓') + '</div>').join('') + '</div>' : '') +
     (r.cobro ? '<div style="margin-top:10px;background:#fff7ed;border-radius:12px;padding:10px 12px;color:#9a3412"><b>🛵 Envíos a cobrar: ' + plata(r.cobro.total) + '</b><div style="font-size:13px;margin-top:2px">' + esc(cobroTxt(r.cobro)) + (r.cobro.sinZona ? ' · ' + r.cobro.sinZona + ' sin zona' : '') + '</div></div>' : '') +
     (fal.length ? '<div class="sub" style="color:var(--mal);margin-top:12px">No llegaron <span style="text-transform:none;font-weight:600">· tocá el número para ver la venta</span></div><div class="lista-m" style="max-height:30vh">' + fal.map((x, i) => '<div class="fila"><span class="n">' + (i + 1) + '. <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(x.id) + '</a></span><span style="margin-left:auto;font-size:13px;font-weight:600">' + esc(x.nom || '') + '</span></div>').join('') + '</div>' : '') +
     (r.agregados.length ? '<div class="sub" style="color:var(--nar);margin-top:12px">Trajo además</div><div class="lista-m" style="max-height:16vh">' + r.agregados.map(o => '<div class="fila"><span class="n"><a href="' + mlVenta(o.id) + '" target="_blank" rel="noopener" style="color:inherit">' + numLindo(o.id) + '</a></span><span style="margin-left:auto;font-size:13px">' + esc(o.nom || '') + (o.prov && o.prov !== r.prov ? ' · ' + esc(o.prov) : '') + '</span></div>').join('') + '</div>' : '') +
@@ -2031,7 +2080,7 @@ async function leerArchivos(files, compartido) {
   if (conNom.length) api('places/nombres', { pares: conNom }).catch(() => {});
   const noms = files.map(f => f.name.replace(/\.pdf$/i, '').replace(/ \(\d+\)$/, ''));
   const nombre = files.length > 1 ? noms[0] + ' · ' + files.length + ' PDFs' : noms[0];
-  PDF = { nombre, envios, paginas, malos, compartido, repes, nArch: files.length, ya: { recibidos: {}, pdfs: {} } };
+  PDF = { nombre, envios, paginas, malos, compartido, repes, nArch: files.length, files, ya: { recibidos: {}, pdfs: {} } };
   let ap = { apodos: {}, nombres: [] };
   if (envios.length) $('#pdfRes').innerHTML = '<div class="vacio">🔎 Revisando si ya estaba escaneado…</div>';
   await Promise.all([
@@ -2121,6 +2170,8 @@ function confirmarEnvio(envios) {
       });
       if (cambios.length) await api('prov', { cambios, pc: 'app-centro' });
       const r = await api('places/trabajo', { nombre: PDF.nombre, envios });
+      const quien = [...new Set([...document.querySelectorAll('#pdfRes input[data-rem]')].map(i => i.value.trim() || '#' + i.dataset.rem))].join(', ');
+      guardarPdfsCentro(PDF.files, 'colecta', quien, envios.length);        // copia 7 días (sin esperar)
       await descartarCompartido();
       cerrarPdf();
       REPORT = REPORT || []; REPORT.push(-r.id); guardarRep();        // negativo = "lo mandé yo desde acá": avisar fuerte al terminar
@@ -2278,7 +2329,68 @@ let pedidoInstalar = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; $('#instalar').hidden = false; });
 $('#instalar').onclick = async () => { if (!pedidoInstalar) return; pedidoInstalar.prompt(); await pedidoInstalar.userChoice; pedidoInstalar = null; $('#instalar').hidden = true; };
 
-/* ---------- ⚙ AJUSTES: proveedores con acceso a "Mis paquetes" ----------
+/* ---------- 📁 PDFs SUBIDOS (Flex y Colecta, de los clientes y del centro): quedan 7 días y se borran solos ---------- */
+async function guardarPdfsCentro(files, tipo, cliente, n) {
+  for (const f of [].concat(files || [])) {
+    try { await fetch(API + 'places/archivo?tipo=' + tipo + '&nombre=' + encodeURIComponent(f.name || 'PDF') + '&cliente=' + encodeURIComponent(cliente || '') + '&n=' + (files.length === 1 ? n || 0 : 0),
+      { method: 'POST', headers: { 'X-Clave': clave(), 'Content-Type': 'application/pdf' }, body: f }); } catch (_) {}
+  }
+}
+let ARCH_F = 'todos', ARCH_Q = '';
+async function verArchivos() {
+  modal('<div class="vacio">Cargando…</div>', () => {});
+  let j; try { j = await api('places/archivos'); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  const pintar = () => {
+    const q = sinAcento(ARCH_Q);
+    const L = j.lista.filter(a => (ARCH_F === 'todos' || a.tipo === ARCH_F) && (!q || sinAcento(a.cliente + ' ' + a.usuario + ' ' + a.nombre).includes(q)));
+    const kb = (b) => b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+    const vence = (t) => { const d = Math.ceil((t + j.dias * 86400000 - j.ahora) / 86400000); return d <= 1 ? 'se borra hoy/mañana' : 'quedan ' + d + ' días'; };
+    let dia = '';
+    $('#modal > div').innerHTML = '<div style="font-size:20px;font-weight:800">📁 PDFs subidos</div><div class="mut">Los que suben los clientes (y los del centro). Se guardan ' + j.dias + ' días y se borran solos.</div>' +
+      '<div class="rango" style="margin-top:8px">' + [['todos', 'Todos'], ['flex', '🛵 Flex'], ['colecta', '📦 Colecta']].map(([k, t]) => '<button type="button" data-af="' + k + '"' + (ARCH_F === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>' +
+      '<input type="search" id="archQ" placeholder="🔍 Cliente o archivo" value="' + esc(ARCH_Q) + '" style="margin-top:8px">' +
+      '<div class="lista-m" style="max-height:56vh;margin-top:6px;background:transparent">' + (L.length ? L.map(a => {
+        const d = diaTxt(a.t), cab = d !== dia ? '<div class="sub" style="margin:10px 2px 0">' + d + '</div>' : ''; dia = d;
+        return cab + '<div class="arch"><span class="ti">' + (a.tipo === 'flex' ? '🛵' : '📦') + '</span><div><b>' + esc(a.cliente || a.usuario) + (a.usuario === 'centro' ? ' <small>(subido en el centro)</small>' : '') + '</b>' +
+          '<small>' + esc(a.nombre) + '</small><br><small>' + hhmm(a.t) + (a.n ? ' · ' + a.n + ' etiquetas' : '') + ' · ' + kb(a.tam) + ' · ' + vence(a.t) + '</small></div><button data-aa="' + a.id + '">Abrir</button></div>'; }).join('')
+        : '<div class="vacio">' + (j.lista.length ? 'Nada con ese filtro.' : 'Todavía no se subió ningún PDF.') + '</div>') + '</div>' +
+      '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>';
+    $('#archQ').oninput = (e) => { ARCH_Q = e.target.value; const pos = e.target.selectionStart; pintar(); const n = $('#archQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} };
+    document.querySelectorAll('[data-af]').forEach(b => b.onclick = (e) => { e.stopPropagation(); ARCH_F = b.dataset.af; pintar(); });
+    document.querySelectorAll('[data-aa]').forEach(b => b.onclick = async (e) => {
+      e.stopPropagation(); const w = window.open('', '_blank'); b.textContent = '…';
+      try {
+        const r = await fetch(API + 'places/archivo?id=' + b.dataset.aa, { headers: { 'X-Clave': clave() } });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'no se pudo bajar');
+        const u = URL.createObjectURL(await r.blob());
+        if (w) w.location = u; else location.href = u;
+        b.textContent = 'Abrir';
+      } catch (er) { if (w) w.close(); b.textContent = 'Abrir'; alert(er.message); }
+    });
+  };
+  pintar();
+}
+
+/* ---------- ⚙ AJUSTES (todo en un solo lugar): clientes y precios · accesos · servicios · sistema ---------- */
+const AJ_GRUPOS = [
+  ['👥 Clientes y precios', 'Tarifas, precio de cada cliente, cuentas y pagos', [
+    ['cli', '👥', 'Clientes', 'Precio de cada uno (mayorista / minorista / propio) y alias'],
+    ['tar', '💲', 'Tarifas por zona', 'Costo del cadete, mayorista y minorista'],
+    ['ctas', '💰', 'Cuentas y pagos', 'Cuánto debe cada uno, registrar pago, mandarle la cuenta'],
+    ['gan', '📈', 'Ganancias', 'Por día y por zona']]],
+  ['🛵 Servicios', 'Cadetes, PDFs y controles', [
+    ['cads', '🏍', 'Cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno'],
+    ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés'],
+    ['arch', '📁', 'PDFs subidos (7 días)', 'Lo que subieron los clientes, Flex y Colecta'],
+    ['pdf', '📄', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor'],
+    ['reps', '🗂', 'Reportes de controles', 'Los controles ya hechos']]],
+  ['⚙ Sistema', 'Clave de esta app y borrar datos', [
+    ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app'],
+    ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave']]]];
+const AJ_ACC = { cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
+  arch: () => verArchivos(), pdf: () => elegirFlexPdf(), reps: () => verReportes(), reset: () => verReset(), miclave: () => { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); } };
+let AJ_ABIERTOS = new Set(ls.get('cen-aj-abiertos', ['acc']));
+/* ---------- accesos: proveedores / clientes con acceso a "Mis paquetes" ----------
    Cada proveedor entra a rafa0600.github.io/Proveedor con SU usuario y clave y ve solo lo suyo.
    Acá se crean, se les dan permisos y se les apaga el acceso. */
 const PV_URL = 'https://rafa0600.github.io/Proveedor/';
@@ -2293,6 +2405,7 @@ async function abrirAjustes() {
   if (!clave() && !pedirClave()) return;
   const m = document.createElement('div'); m.className = 'aj';
   m.innerHTML = '<div class="hoja"><h3>⚙ Ajustes <button class="btn" data-a="cerrar">Listo</button></h3><div id="ajc"><div class="vacio">Cargando…</div></div></div>';
+  if (!FLEX_T) cargarFlex().catch(() => {});
   m.addEventListener('click', (e) => { if (e.target === m) m.remove(); });
   document.body.appendChild(m);
   m.querySelector('[data-a=cerrar]').onclick = () => m.remove();
@@ -2302,7 +2415,18 @@ async function abrirAjustes() {
 const haceAcc = (t) => { if (!t) return 'nunca entró'; const d = diasAtras(t); return 'entró ' + (d === 0 ? 'hoy ' + hhmm(t) : d === 1 ? 'ayer ' + hhmm(t) : 'hace ' + d + ' días'); };
 function pintarAjustes(m) {
   const c = m.querySelector('#ajc');
-  c.innerHTML = '<div class="sec">👥 Proveedores con acceso a "Mis paquetes"</div>' +
+  const b = (id, ic, t, d) => '<button class="masb" data-aj="' + id + '"><span>' + ic + '</span><div><b>' + t + '</b><small>' + d + '</small></div></button>';
+  const grupo = (k, tit, sub, html) => '<details class="grp" data-g="' + k + '"' + (AJ_ABIERTOS.has(k) ? ' open' : '') + '><summary>' + tit + ' <small>' + sub + '</small></summary>' + html + '</details>';
+  c.innerHTML = grupo('cp', AJ_GRUPOS[0][0], AJ_GRUPOS[0][1], AJ_GRUPOS[0][2].map(x => b(...x)).join('')) +
+    grupo('acc', '🔑 Accesos de clientes', AJ.cuentas.length + ' · usuario y clave para su app', accesosHtml()) +
+    grupo('srv', AJ_GRUPOS[1][0], AJ_GRUPOS[1][1], AJ_GRUPOS[1][2].map(x => b(...x)).join('')) +
+    grupo('sis', AJ_GRUPOS[2][0], AJ_GRUPOS[2][1], AJ_GRUPOS[2][2].map(x => b(...x)).join(''));
+  c.querySelectorAll('details.grp').forEach(d => d.ontoggle = () => { d.open ? AJ_ABIERTOS.add(d.dataset.g) : AJ_ABIERTOS.delete(d.dataset.g); ls.set('cen-aj-abiertos', [...AJ_ABIERTOS]); });
+  c.querySelectorAll('[data-aj]').forEach(x => x.onclick = () => { const k = x.dataset.aj; if (k !== 'miclave') m.remove(); AJ_ACC[k](); });
+  pintarAccesos(m);
+}
+function accesosHtml() {
+  return '<div class="mut" style="margin:0 2px 6px">Cada cliente entra a <b>' + PV_URL.replace('https://', '') + '</b> con su usuario y clave y ve solo lo suyo.</div>' +
     (AJ.cuentas.length ? AJ.cuentas.map(a => '<div class="acc' + (a.activo ? '' : ' off') + '" data-u="' + esc(a.usuario) + '">' +
       '<div class="cab"><b>' + esc(a.usuario) + '</b><label class="sw" title="Acceso prendido / apagado"><input type="checkbox" data-a="activo"' + (a.activo ? ' checked' : '') + '><i></i></label></div>' +
       '<div>' + a.provs.map(p => '<span class="chip p">' + esc(p) + '</span>').join('') + '</div>' +
@@ -2311,9 +2435,12 @@ function pintarAjustes(m) {
       '<div class="acts"><button class="btn" data-a="compartir">📤 Pasar acceso</button><button class="btn" data-a="editar">✏️ Editar</button>' +
       '<button class="btn" data-a="clave">🔑 Clave nueva</button><button class="btn rojo" data-a="borrar">🗑</button></div></div>').join('')
       : '<div class="vacio">Todavía no le diste acceso a ningún proveedor.</div>') +
-    '<button class="big ok" data-a="nuevo" style="margin-top:6px">＋ Dar acceso a un proveedor</button>' +
-    '<div class="sec">🔑 Esta app</div><button class="btn" data-a="miclave">Cambiar la clave del Centro</button>';
+    '<button class="big ok" data-a="nuevo" style="margin-top:6px">＋ Crear usuario nuevo</button>';
+}
+function pintarAccesos(m) {
+  const c = m.querySelector('#ajc');
   c.querySelectorAll('[data-a]').forEach(b => {
+    if (b.dataset.a === 'cerrar') return;
     const u = b.closest('[data-u]')?.dataset.u, a = u && AJ.cuentas.find(x => x.usuario === u);
     const ev = b.type === 'checkbox' ? 'onchange' : 'onclick';
     b[ev] = async () => {
@@ -2322,13 +2449,13 @@ function pintarAjustes(m) {
         if (q === 'nuevo') return formAcceso(m, null);
         if (q === 'miclave') { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); return; }
         if (q === 'editar') return formAcceso(m, a);
-        if (q === 'compartir') return pasarAcceso(a);
+        if (q === 'compartir') return panelAcceso(a);
         if (q === 'activo') {
           await api('places/cuentas', { usuario: u, activo: b.checked });
         } else if (q === 'clave') {
           if (!confirm('¿Clave nueva para "' + u + '"?\nLa de ahora deja de andar y hay que pasarle la nueva.')) return;
           const r = await api('places/cuentas', { usuario: u, accion: 'clave' }); a.clave = r.clave;
-          if (confirm('Clave nueva: ' + r.clave + '\n\n¿Pasársela ahora?')) pasarAcceso(a);
+          panelAcceso(a, 'Clave nueva lista: la anterior ya no anda.');
         } else if (q === 'borrar') {
           if (!confirm('¿Borrar el acceso de "' + u + '"? Ya no va a poder entrar.')) return;
           await api('places/cuentas', { usuario: u, accion: 'borrar' });
@@ -2417,18 +2544,44 @@ function formAcceso(m, a) {
         await api('places/flex', b); FLEX_CLI[b.id] = Object.assign(FLEX_CLI[b.id] || {}, { tarifa: tarSel }, b.precios ? { precios: b.precios } : {});
       }
       AJ = await api('places/cuentas'); pintarAjustes(m);
-      if (!a) { const nuevo = AJ.cuentas.find(x => x.usuario === usuario); if (nuevo && confirm('Acceso creado.\n\nUsuario: ' + usuario + '\nClave: ' + r.clave + '\n\n¿Pasárselo ahora?')) pasarAcceso(nuevo); }
+      if (!a) { const nuevo = AJ.cuentas.find(x => x.usuario === usuario) || { usuario, clave: r.clave }; panelAcceso(Object.assign({}, nuevo, { clave: nuevo.clave || r.clave }), '✅ Usuario creado.'); }
     } catch (e) { alert(e.message); }
   };
 }
 const pvNormC = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-async function pasarAcceso(a) {
-  const txt = 'Hola! Desde acá ves tus paquetes en el Centro de Envío Más Que Blanco (cuáles llegaron, cuáles faltan):\n' + PV_URL +
-    '\nUsuario: ' + a.usuario + '\nClave: ' + a.clave;
-  try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(txt); alert('Copiado. Pegalo en WhatsApp:\n\n' + txt); }
-  catch (_) { prompt('Copiá esto y mandáselo:', txt); }
+// invitación: link que entra solo (usuario y clave en el link) + cómo instalar el ícono
+const linkAcceso = (a) => PV_URL + '#u=' + encodeURIComponent(a.usuario) + '&c=' + encodeURIComponent(a.clave);
+const textoAcceso = (a) => 'Hola! Te paso tu acceso al Centro de Envío Más Que Blanco 📦\n' +
+  'Ahí ves tus paquetes (cuáles llegaron y cuáles faltan) y subís tus PDF.\n\n' +
+  '👉 Entrá con este link (entra solo):\n' + linkAcceso(a) + '\n\n' +
+  'Usuario: ' + a.usuario + '\nClave: ' + a.clave + '\n\n' +
+  '📲 Para tener el ícono en el celu o en la compu: abrí el link y tocá «Instalar».\n' +
+  'En iPhone: abrilo en Safari → botón Compartir ⬆️ → «Agregar a inicio».';
+async function copiar(txt, btn) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch (_) { const t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (_) {} t.remove(); }
+  if (btn) { const v = btn.dataset.v || btn.textContent; btn.dataset.v = v; btn.textContent = '✓ Copiado'; btn.style.background = 'var(--ok)'; setTimeout(() => { btn.textContent = v; btn.style.background = ''; }, 1600); }
 }
+function panelAcceso(a, aviso) {
+  const txt = textoAcceso(a);
+  modal('<div style="font-size:20px;font-weight:800">📤 Acceso de ' + esc(a.usuario) + '</div>' + (aviso ? '<div style="color:var(--ok);font-weight:700;margin-top:4px">' + esc(aviso) + '</div>' : '') +
+    '<div class="cpy"><span><small>Usuario</small><b>' + esc(a.usuario) + '</b></span><button data-cp="u">📋 Copiar usuario</button></div>' +
+    '<div class="cpy"><span><small>Contraseña</small><b>' + esc(a.clave) + '</b></span><button data-cp="c">📋 Copiar contraseña</button></div>' +
+    '<button class="big" data-cp="todo" style="margin-top:10px;background:#1e293b;color:#fff">📋 Copiar datos de acceso</button>' +
+    '<button class="big ok" data-cp="wa" style="margin-top:8px;background:#25d366">💬 Mandar por WhatsApp</button>' +
+    (navigator.share ? '<button class="big sec" data-cp="share" style="margin-top:8px">📤 Compartir por otra app</button>' : '') +
+    '<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Ver el mensaje que se manda</summary><pre style="white-space:pre-wrap;font:13px/1.45 system-ui,sans-serif;background:#f8fafc;border-radius:10px;padding:10px;margin:6px 0 0">' + esc(txt) + '</pre></details>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Listo</button>', () => {});
+  document.querySelectorAll('#modal [data-cp]').forEach(b => b.onclick = async (e) => {
+    e.stopPropagation(); const k = b.dataset.cp;
+    if (k === 'u') return copiar(a.usuario, b);
+    if (k === 'c') return copiar(a.clave, b);
+    if (k === 'todo') return copiar(txt, b);
+    if (k === 'wa') { window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); return; }
+    if (k === 'share') { try { await navigator.share({ text: txt }); } catch (_) {} }
+  });
+}
+const pasarAcceso = (a) => panelAcceso(a);
 
 { const c = ls.get('cen-c-trab', null); if (c) { PCS = c.pcs; TRAB = c.trab; AHORA = c.ahora; pintarPcs(); pintarRes(); AHORA = Date.now(); } }
 verTab(tab);
