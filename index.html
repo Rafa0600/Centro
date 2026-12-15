@@ -261,6 +261,24 @@
   .retl div b { font-family:ui-monospace,monospace; } .retl div a { margin-left:auto; color:#fca5a5; font-size:12px; }
   #scan .tot small { font-size:15px; font-weight:600; opacity:.8; }
   #scan .hist span.ok { background:#166534; } #scan .hist span.ya { background:#854d0e; } #scan .hist span.mal { background:#991b1b; }
+  /* 🔳 ▶ QR Flex uno por uno */
+  #qrp { position:fixed; inset:0; z-index:40; background:#fff; display:flex; flex-direction:column; color:#0f172a; }
+  #qrp.cambio { background:#f97316; color:#fff; }
+  #qrp .qtop { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#0f172a; color:#fff; }
+  #qrp .qtop b { flex:1; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #qrp .qtop span { font-weight:800; font-variant-numeric:tabular-nums; }
+  #qrp .qtop button { border:0; border-radius:8px; padding:8px 10px; background:#334155; color:#fff; font-weight:700; }
+  #qrp .qmid { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px; min-height:0; cursor:pointer; user-select:none; }
+  #qrp .qbox { width:min(88vw, 58vh); background:#fff; } #qrp .qbox svg { width:100%; height:auto; display:block; }
+  #qrp .qinf { text-align:center; margin-top:6px; } #qrp .qinf b { font:800 24px ui-monospace,monospace; }
+  #qrp .qinf span { border-radius:6px; padding:2px 8px; font-weight:700; } #qrp .qinf small { color:#475569; font-size:14px; }
+  #qrp .qcam { text-align:center; display:flex; flex-direction:column; gap:10px; } #qrp .qcam small { font-size:18px; font-weight:800; letter-spacing:1px; opacity:.9; }
+  #qrp .qcam b { font-size:clamp(30px, 9vw, 56px); line-height:1.1; } #qrp .qcam span { font-size:24px; font-weight:700; } #qrp .qcam em { font-size:15px; opacity:.9; }
+  #qrp .qfin { text-align:center; font-size:28px; font-weight:800; } #qrp .qfin small { font-size:15px; font-weight:500; color:#64748b; }
+  #qrp .qbar { padding:8px 12px 14px; background:#f1f5f9; color:#0f172a; }
+  #qrp .qprog { height:6px; background:#cbd5e1; border-radius:3px; overflow:hidden; } #qrp .qprog i { display:block; height:100%; background:#16a34a; transition:width .2s; }
+  #qrp .qbtns { display:flex; gap:8px; margin-top:8px; } #qrp .qbtns button { flex:1; border:0; border-radius:12px; padding:14px; font-size:20px; font-weight:800; background:#e2e8f0; }
+  #qrp .qbtns .qpl { flex:2; background:#16a34a; color:#fff; }
+  #qrp .qopt { display:flex; flex-wrap:wrap; gap:6px 14px; justify-content:center; margin-top:8px; font-size:14px; } #qrp .qopt select { font-size:16px; padding:4px; }
 </style>
 
 <style>
@@ -2492,13 +2510,134 @@ const AJ_GRUPOS = [
     ['cads', '🏍', 'Cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno'],
     ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés'],
     ['arch', '📁', 'PDFs subidos (7 días)', 'Lo que subieron los clientes, Flex y Colecta'],
+    ['qr', '🔳', 'QR de los Flex que llegaron', 'Para escanearlos con la app Flex de ML: ▶ uno por uno o hoja con todos'],
     ['pdf', '📄', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor'],
     ['reps', '🗂', 'Reportes de controles', 'Los controles ya hechos']]],
   ['⚙ Sistema', 'Clave de esta app y borrar datos', [
     ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app'],
     ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave']]]];
-const AJ_ACC = { banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
+const AJ_ACC = { qr: () => verQrFlex(), banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
   arch: () => verArchivos(), pdf: () => elegirFlexPdf(), reps: () => verReportes(), reset: () => verReset(), miclave: () => { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); } };
+/* ---- 🔳 QR de los Flex que llegaron: el MISMO QR de la etiqueta de ML, para pasarlos por la app Flex sin abrir uno por uno ----
+   QR de la etiqueta Flex = {"id":"<envío>","sender_id":<vendedor>,"hash_code":null,"security_digit":null} */
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+let QR_PAS = ls.get('cen-qr-pasados', {});                 // envío → cuándo se mostró en el ▶ (para "solo los que faltan")
+function qrPasadosLimpiar() { const lim = Date.now() - 4 * 864e5; for (const k in QR_PAS) if (QR_PAS[k] < lim) delete QR_PAS[k]; ls.set('cen-qr-pasados', QR_PAS); }
+const qrSeller = (x) => String(x.seller || (/^s\d+$/.test(x.cliente || '') ? x.cliente.slice(1) : '') || '').replace(/\D/g, '');
+const qrTexto = (x) => { const s = qrSeller(x); return '{"id":"' + x.id + '","sender_id":' + (s ? +s : 'null') + ',"hash_code":null,"security_digit":null}'; };
+function qrSvg(txt) { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: 8, margin: 4, scalable: true }); }
+const qrProv = (x) => x.prov || 'Sin proveedor';
+let QR_SEL = new Set(), QR_FALTAN = ls.get('cen-qr-faltan', true);
+async function verQrFlex() {
+  modal('<div class="vacio">Cargando los Flex…</div>', () => {});
+  try { await Promise.all([cargarFlex(), window.qrcode ? 0 : cargarScript(QR_LIB)]); }
+  catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
+  qrPasadosLimpiar(); pintarQrFlex();
+}
+function qrLista() {
+  const L = FLEX.filter(enCentroFx).filter(x => !QR_SEL.size || QR_SEL.has(qrProv(x))).filter(x => !QR_FALTAN || !QR_PAS[x.id]);
+  const oz = { caba: 0, c1: 1, c2: 2, c3: 3 };
+  return L.sort((a, b) => qrProv(a).localeCompare(qrProv(b)) || ((oz[a.zona] ?? 9) - (oz[b.zona] ?? 9)) || String(a.id).localeCompare(String(b.id)));
+}
+function pintarQrFlex() {
+  const enC = FLEX.filter(enCentroFx), porProv = {};
+  enC.forEach(x => { const p = qrProv(x); (porProv[p] = porProv[p] || { n: 0, f: 0 }).n++; if (!QR_PAS[x.id]) porProv[p].f++; });
+  const provs = Object.keys(porProv).sort((a, b) => a.localeCompare(b));
+  [...QR_SEL].forEach(p => { if (!porProv[p]) QR_SEL.delete(p); });
+  const L = qrLista(), sinSel = L.filter(x => !qrSeller(x)).length, nProv = new Set(L.map(qrProv)).size;
+  const chip = (p, on, txt) => '<button class="btn" data-qp="' + esc(p) + '" style="margin:3px;padding:8px 10px;' + (on ? 'background:#0d47a1;color:#fff;font-weight:800' : '') + '">' + txt + '</button>';
+  modal('<div style="font-size:20px;font-weight:800">🔳 QR de los Flex que llegaron</div>' +
+    '<div class="mut">Los paquetes Flex que están ✓ en el centro, con el mismo QR de la etiqueta, para pasarlos con la app Flex de Mercado Libre.</div>' +
+    (enC.length ? '<div class="sub" style="margin-top:10px">Proveedor</div><div>' + chip('', !QR_SEL.size, 'Todos · ' + enC.length) +
+      provs.map(p => chip(p, QR_SEL.has(p), esc(p) + ' · ' + porProv[p].n + (porProv[p].f < porProv[p].n ? ' <small>(faltan ' + porProv[p].f + ')</small>' : ''))).join('') + '</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin:10px 2px;font-weight:700"><input type="checkbox" id="qrF"' + (QR_FALTAN ? ' checked' : '') + ' style="width:22px;height:22px"> Solo los que todavía no pasé</label>' +
+      '<div style="background:#f1f5f9;border-radius:12px;padding:10px;text-align:center;font-size:18px"><b style="font-size:30px">' + L.length + '</b> QR' + (nProv > 1 ? ' · ' + nProv + ' proveedores' : '') + '</div>' +
+      (sinSel ? '<div class="mut" style="margin-top:6px;color:#b45309">⚠ ' + sinSel + ' sin Seller ID (se cargaron con el código de barras): su QR va sin vendedor y la app podría no tomarlo.</div>' : '') +
+      '<button class="big ok" id="qrPlay" style="margin-top:10px"' + (L.length ? '' : ' disabled') + '>▶ Pasar uno por uno</button>' +
+      '<button class="big" id="qrHoja" style="margin-top:8px;background:#1e293b;color:#fff"' + (L.length ? '' : ' disabled') + '>🖨 Hoja con todos los QR</button>' +
+      (Object.keys(QR_PAS).length ? '<button class="btn" id="qrReset" style="margin-top:10px;width:100%">↺ Empezar de cero (olvidar los ya pasados)</button>' : '')
+      : '<div class="vacio">No hay paquetes Flex ✓ en el centro ahora.</div>') +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
+  document.querySelectorAll('[data-qp]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const p = b.dataset.qp; if (!p) QR_SEL.clear(); else QR_SEL.has(p) ? QR_SEL.delete(p) : QR_SEL.add(p); pintarQrFlex(); });
+  if ($('#qrF')) $('#qrF').onchange = (e) => { QR_FALTAN = e.target.checked; ls.set('cen-qr-faltan', QR_FALTAN); pintarQrFlex(); };
+  if ($('#qrReset')) $('#qrReset').onclick = (e) => { e.stopPropagation(); if (!confirm('¿Olvidar cuáles ya pasaste? Vuelven a aparecer todos.')) return; QR_PAS = {}; ls.set('cen-qr-pasados', QR_PAS); pintarQrFlex(); };
+  if ($('#qrPlay')) $('#qrPlay').onclick = (e) => { e.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false; qrPasar(L); };
+  if ($('#qrHoja')) $('#qrHoja').onclick = (e) => { e.stopPropagation(); qrHoja(L); };
+}
+// ▶ pantalla completa: un QR por vez, avanza solo; al cambiar de proveedor muestra un cartel
+let QRP = null;
+function qrPasar(L) {
+  document.getElementById('qrp')?.remove();
+  const d = document.createElement('div'); d.id = 'qrp'; document.body.appendChild(d);
+  QRP = { L, i: 0, play: false, tmo: null, vel: ls.get('cen-qr-vel', 1500), pausaCambio: ls.get('cen-qr-pcambio', true), cartel: false, lock: null };
+  try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => QRP && (QRP.lock = l)).catch(() => {}); } catch (_) {}
+  d.innerHTML = '<div class="qtop"><b id="qpProv"></b><span id="qpN"></span><button id="qpX">✕ Salir</button></div>' +
+    '<div class="qmid" id="qpMid"></div>' +
+    '<div class="qbar"><div class="qprog"><i id="qpBar"></i></div>' +
+    '<div class="qbtns"><button id="qpAnt">⏮</button><button id="qpPlay" class="qpl">▶ Play</button><button id="qpSig">⏭</button></div>' +
+    '<div class="qopt"><label>Cada <select id="qpVel">' + [700, 1000, 1500, 2000, 3000].map(v => '<option value="' + v + '"' + (v === QRP.vel ? ' selected' : '') + '>' + (v / 1000).toString().replace('.', ',') + ' s</option>').join('') + '</select></label>' +
+    '<label><input type="checkbox" id="qpPc"' + (QRP.pausaCambio ? ' checked' : '') + '> Frenar al cambiar de proveedor</label></div></div>';
+  $('#qpX').onclick = qrSalir;
+  $('#qpAnt').onclick = () => { qrStop(); QRP.cartel = false; QRP.i = Math.max(0, QRP.i - 1); qrMostrar(); };
+  $('#qpSig').onclick = () => { qrStop(); qrAvanzar(true); };
+  $('#qpPlay').onclick = () => QRP.play ? qrStop() : qrStart();
+  $('#qpMid').onclick = () => { if (QRP.cartel) { QRP.cartel = false; qrMostrar(); if (QRP.play) qrProgramar(); } else { qrStop(); qrAvanzar(true); } };
+  $('#qpVel').onchange = (e) => { QRP.vel = +e.target.value; ls.set('cen-qr-vel', QRP.vel); if (QRP.play) { clearTimeout(QRP.tmo); qrProgramar(); } };
+  $('#qpPc').onchange = (e) => { QRP.pausaCambio = e.target.checked; ls.set('cen-qr-pcambio', QRP.pausaCambio); };
+  QRP.cartel = true; qrMostrar();                          // arranca con el cartel del primer proveedor
+}
+function qrMostrar() {
+  const { L, i } = QRP, x = L[i], mid = $('#qpMid'), d = $('#qrp');
+  $('#qpBar').style.width = (100 * (i + (QRP.cartel ? 0 : 1)) / L.length) + '%';
+  if (!x) {                                                // terminó
+    d.classList.remove('cambio'); qrStop();
+    $('#qpProv').textContent = '✓ Listo'; $('#qpN').textContent = L.length + ' / ' + L.length;
+    mid.innerHTML = '<div class="qfin">✅<br>Pasaste los ' + L.length + ' QR<br><small>Tocá ✕ Salir</small></div>'; return;
+  }
+  const delProv = L.filter(y => qrProv(y) === qrProv(x)), k = delProv.indexOf(x) + 1;
+  $('#qpProv').textContent = qrProv(x); $('#qpN').textContent = (i + 1) + ' / ' + L.length;
+  if (QRP.cartel) {
+    d.classList.add('cambio');
+    mid.innerHTML = '<div class="qcam"><small>' + (i ? 'CAMBIO DE PROVEEDOR' : 'EMPIEZA') + '</small><b>' + esc(qrProv(x)) + '</b><span>' + delProv.length + ' paquete' + (delProv.length === 1 ? '' : 's') + '</span>' +
+      '<em>' + (QRP.play ? 'sigue solo en un momento…' : 'tocá acá o ▶ Play para seguir') + '</em></div>';
+    return;
+  }
+  d.classList.remove('cambio');
+  QR_PAS[x.id] = Date.now(); ls.set('cen-qr-pasados', QR_PAS);
+  const z = ZN[x.zona || ''] || ZN[''];
+  mid.innerHTML = '<div class="qbox">' + qrSvg(qrTexto(x)) + '</div>' +
+    '<div class="qinf"><b>' + numLindo(x.id) + '</b> <span style="background:' + z[1] + ';color:' + z[2] + '">' + z[0] + '</span><br><small>' + esc(qrProv(x)) + ' · ' + k + ' de ' + delProv.length + (x.dest ? ' · ' + esc(x.dest) : '') + '</small></div>';
+}
+function qrAvanzar(manual) {
+  const { L } = QRP;
+  if (QRP.cartel) { QRP.cartel = false; qrMostrar(); return; }
+  QRP.i++;
+  const x = L[QRP.i], ant = L[QRP.i - 1];
+  if (x && ant && qrProv(x) !== qrProv(ant)) { QRP.cartel = true; qrMostrar(); if (QRP.pausaCambio && !manual) { qrStop(); qrMostrar(); bip(); vibrar(2); } return; }
+  qrMostrar();
+}
+function qrProgramar() {
+  clearTimeout(QRP.tmo);
+  QRP.tmo = setTimeout(() => { if (!QRP || !QRP.play) return; qrAvanzar(false); if (QRP.play && QRP.L[QRP.i]) qrProgramar(); else if (!QRP.L[QRP.i]) qrStop(); }, QRP.cartel ? Math.max(2000, QRP.vel) : QRP.vel);
+}
+function qrStart() { if (!QRP.L[QRP.i]) { QRP.i = 0; QRP.cartel = true; qrMostrar(); } QRP.play = true; $('#qpPlay').textContent = '⏸ Pausa'; qrProgramar(); if (QRP.cartel) qrMostrar(); }
+function qrStop() { if (!QRP) return; QRP.play = false; clearTimeout(QRP.tmo); const b = $('#qpPlay'); if (b) b.textContent = '▶ Play'; }
+function qrSalir() { qrStop(); try { QRP.lock && QRP.lock.release(); } catch (_) {} QRP = null; document.getElementById('qrp')?.remove(); verQrFlex(); }
+// 🖨 hoja: todos los QR en grilla, separados por proveedor (se imprime o se escanea desde la pantalla)
+function qrHoja(L) {
+  const w = window.open('', '_blank'); if (!w) return alert('El navegador bloqueó la ventana: permití ventanas emergentes.');
+  const grupos = {}; L.forEach(x => (grupos[qrProv(x)] = grupos[qrProv(x)] || []).push(x));
+  const html = Object.entries(grupos).map(([p, xs]) => '<h2>' + esc(p) + ' <small>' + xs.length + ' paquete' + (xs.length === 1 ? '' : 's') + '</small></h2><div class="g">' +
+    xs.map(x => '<div class="c">' + qrSvg(qrTexto(x)) + '<b>' + numLindo(x.id) + '</b><span>' + (ZN[x.zona || ''] || ZN[''])[0] + '</span></div>').join('') + '</div>').join('');
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Flex · ' + L.length + '</title><style>' +
+    'body{font:14px system-ui,sans-serif;margin:16px;color:#0f172a}h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:18px 0 6px;padding:6px 10px;background:#0d47a1;color:#fff;border-radius:8px;break-after:avoid}' +
+    'h2 small{font-weight:500;opacity:.85}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.c{border:1px solid #cbd5e1;border-radius:8px;padding:6px;text-align:center;break-inside:avoid}' +
+    '.c svg{width:100%;height:auto;display:block}.c b{display:block;font:700 13px ui-monospace,monospace}.c span{font-size:11px;color:#475569}.no{margin:10px 0}button{font-size:16px;padding:10px 16px;border-radius:8px;border:0;background:#0d47a1;color:#fff}' +
+    '@media print{.no{display:none}body{margin:6mm}.g{grid-template-columns:repeat(4,1fr)}}</style></head><body>' +
+    '<h1>🔳 QR Flex para la app de Mercado Libre</h1><div>' + L.length + ' paquetes · ' + new Date().toLocaleString('es-AR') + '</div>' +
+    '<div class="no"><button onclick="print()">🖨 Imprimir</button></div>' + html + '</body></html>');
+  w.document.close();
+}
 let AJ_ABIERTOS = new Set(ls.get('cen-aj-abiertos', ['acc']));
 /* ---------- accesos: proveedores / clientes con acceso a "Mis paquetes" ----------
    Cada proveedor entra a rafa0600.github.io/Proveedor con SU usuario y clave y ve solo lo suyo.
