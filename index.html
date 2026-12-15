@@ -197,6 +197,7 @@
   .aj details.grp > summary::after { content:'▾'; position:absolute; right:4px; top:10px; color:var(--mut); }
   .aj details.grp:not([open]) > summary::after { content:'▸'; }
   .aj details.grp > summary small { display:block; font-weight:600; color:var(--mut); font-size:12px; margin-top:2px; }
+  #pcs.vivo::after { content:' ⚡'; }
   .wadeu { margin-top:4px; border:0; border-radius:8px; padding:5px 8px; font:700 12px system-ui,sans-serif; background:#25d366; color:#fff; cursor:pointer; white-space:nowrap; }
   .cpy { display:flex; align-items:center; gap:8px; background:#f1f5f9; border-radius:12px; padding:10px 12px; margin-top:8px; }
   .cpy span { flex:1; min-width:0; } .cpy span small { display:block; color:var(--mut); font-size:12px; } .cpy span b { font:800 18px ui-monospace,monospace; word-break:break-all; }
@@ -501,10 +502,12 @@ function pintarRec() {
     $('#recCab').innerHTML = !STOCK_ACT
       ? '<div class="vacio">Sin datos todavía: abrí Places en una PC.</div>'
       : '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:28px">' + REC.filter(x => !recPend(x)).length + '</b><span style="font-size:16px;flex:1">en el centro</span>' +
-        (PEDIDO > STOCK_ACT && AHORA - PEDIDO < 180000
+        (PEDIDO > STOCK_ACT && AHORA - PEDIDO < 180000 && pcsOnline().length
           ? '<span class="mut" style="color:var(--az);font-weight:700">⏳ actualizando…</span>'
+          : !pcsOnline().length ? '<span class="mut" style="color:var(--mal);font-weight:700">🔴 PC apagada · de ' + hace(STOCK_ACT, AHORA) + '</span><button class="btn" id="actYa" style="padding:4px 10px">↻</button>'
           : '<span class="mut">' + hace(STOCK_ACT, AHORA) + '</span><button class="btn" id="actYa" style="padding:4px 10px">↻</button>') + '</div>' +
-        (PEDIDO > STOCK_ACT && AHORA - PEDIDO >= 180000 ? '<div style="margin-top:4px;color:var(--nar);font-size:13px">⚠ La PC no respondió (Places tiene que estar al frente)</div>' : '') +
+        (!pcsOnline().length ? '<div style="margin-top:4px;color:var(--mal);font-size:13px">La PC con Places está apagada, dormida o con Places cerrado: esto es lo último que mandó. Lo que escanees en el celu se guarda igual.</div>'
+          : PEDIDO > STOCK_ACT && AHORA - PEDIDO >= 180000 ? '<div style="margin-top:4px;color:var(--nar);font-size:13px">⚠ La PC no respondió (Places tiene que estar al frente)</div>' : '') +
         '<div class="kpis"><div class="kpi"><b>' + ks.filter(k => k !== 'Sin proveedor' && k !== 'Devoluciones').length + '</b><span>proveedores</span></div>' +
           '<div class="kpi"><b>' + (viejo && viejo.t ? (diasAtras(viejo.t) ? diaTxt(viejo.t).replace(/^\S+ (?=\d)/, '') : hhmm(viejo.t)) : '—') + '</b><span>el más viejo</span></div>' +
           '<div class="kpi"><b>' + (ultimo && ultimo.t ? hhmm(ultimo.t) : '—') + '</b><span>último</span></div></div>' +
@@ -638,7 +641,7 @@ function pintarFlex() {
   const vjFlex = VJ && VJ.tipo === 'flex';
   const kpi = (k, n, t, col) => '<div class="kpi fxk' + (est === k ? ' on' : '') + '" data-est="' + k + '"><b style="color:' + col + '">' + n + '</b><span>' + t + '</span></div>';
   $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:20px;flex:1">🛵 Flex</b>' +
-      '<button class="btn" id="actYa" style="padding:4px 10px">↻</button><button class="btn" id="fxMas" style="padding:4px 10px">⚙ Más</button></div>' +
+      '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
     '<div class="kpis">' + kpi('ok', enC.length, '📦 en el centro', '#166534') + kpi('pend', porL.length, '⏳ por llegar', '#c2410c') + kpi('sal', despHoy, '🚚 despachados hoy', '#334155') + '</div>' +
     '<div class="fxdos">' +
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
@@ -648,7 +651,7 @@ function pintarFlex() {
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
   if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
-  $('#actYa').onclick = cargarFlex; $('#fxMas').onclick = () => abrirAjustes();
+  $('#actYa').onclick = cargarFlex;
   $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta');
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
   $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
@@ -1885,7 +1888,7 @@ async function bajarNombres() { try { const j = await api('places/nombres'); if 
 /* ---- 🏍 RETIRA CADETE: elegís el cadete una vez y escaneás lo que se lleva; recién al confirmar se le suma a su cuenta ---- */
 function pedirCadete() {
   const act = CADETES.filter(c => c.activo !== false), box = $('#scZona');
-  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Más → 🏍 Cadete → 👥 Cadetes.'); return; }
+  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Ajustes (arriba) → 🛵 Servicios → 🏍 Cadetes.'); return; }
   box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">🏍 ¿Qué cadete retira?</div>' +
     act.map(c => '<button data-pc="' + c.id + '" style="background:#1e293b;color:#fff;justify-content:center">🏍 ' + esc(c.nombre) + '</button>').join('') +
     '<button data-pc="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
@@ -2445,10 +2448,30 @@ async function refrescar() {
 let timer = null;
 function programar() {
   clearTimeout(timer);
-  const activo = TRAB.some(t => t.estado === 'pendiente' || t.estado === 'tomado');
-  timer = setTimeout(async () => { if (!document.hidden) await refrescar(); programar(); }, activo ? 4000 : tab === 'pdf' ? 20000 : 10000);
+  const activo = TRAB.some(t => t.estado === 'pendiente' || t.estado === 'tomado'), vivo = WS && WS.readyState === 1;
+  // con el aviso al instante conectado, el refresco por tiempo es solo de respaldo
+  timer = setTimeout(async () => { if (!document.hidden) await refrescar(); programar(); }, activo ? (vivo ? 8000 : 4000) : vivo ? 30000 : tab === 'pdf' ? 20000 : 10000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar().then(programar); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { conectarAvisos(); refrescar().then(programar); } });
+// ⚡ AVISOS AL INSTANTE: la nube le avisa a este celu cada vez que algo cambia (escaneo en la PC, colecta, Flex…)
+let WS = null, wsReintento = 0, wsPing = null, wsDeb = null, wsRefrescando = false, wsOtraVez = false;
+function conectarAvisos() {
+  if (!clave() || (WS && WS.readyState <= 1) || document.hidden) return;
+  try { WS = new WebSocket(API.replace(/^http/, 'ws') + 'places/ws?clave=' + encodeURIComponent(clave())); } catch (_) { return; }
+  WS.onopen = () => { wsReintento = 0; pintarVivo(); clearInterval(wsPing); wsPing = setInterval(() => { try { WS.readyState === 1 && WS.send('ping'); } catch (_) {} }, 25000); programar(); };
+  WS.onmessage = (e) => { if (e.data === 'pong') return; clearTimeout(wsDeb); wsDeb = setTimeout(refrescoAviso, 250); };
+  WS.onclose = () => { clearInterval(wsPing); pintarVivo(); programar(); if (!document.hidden) setTimeout(conectarAvisos, Math.min(30000, 1000 * 2 ** wsReintento++)); };
+  WS.onerror = () => { try { WS.close(); } catch (_) {} };
+}
+async function refrescoAviso() {
+  if (document.hidden) return;
+  if (wsRefrescando) { wsOtraVez = true; return; }          // llegaron varios juntos: uno solo más al terminar
+  wsRefrescando = true;
+  try { await refrescar(); } catch (_) {}
+  wsRefrescando = false;
+  if (wsOtraVez) { wsOtraVez = false; refrescoAviso(); }
+}
+function pintarVivo() { const e = $('#pcs'); if (e) e.classList.toggle('vivo', !!(WS && WS.readyState === 1)); }
 
 /* ---------- instalar como app ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -2835,6 +2858,7 @@ const pasarAcceso = (a) => panelAcceso(a);
 { const c = ls.get('cen-c-trab', null); if (c) { PCS = c.pcs; TRAB = c.trab; AHORA = c.ahora; pintarPcs(); pintarRes(); AHORA = Date.now(); } }
 verTab(tab);
 programar();
+conectarAvisos();
 setTimeout(revisarCompartidos, 800);
 
 /* ---------- versión nueva publicada → se recarga sola (al volver a la app, si no hay nada a medio hacer) ---------- */
