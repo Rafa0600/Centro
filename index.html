@@ -619,8 +619,10 @@ $('#recModo').onclick = (e) => {
   RMODO = b.dataset.rm; ls.set('cen-rmodo', RMODO); recFiltro = ''; recBusca = ''; pintarSeg();
   if (RMODO === 'flex') { pintarFlex(); cargarFlex(); } else { REC = []; verTab('cen'); }
 };
+let COLA = null;
 async function cargarFlex() {
   try {
+    api('places/op').then(c => { COLA = c; if (tab === 'cen' && RMODO === 'flex' && $('#colaBox')) $('#colaBox').innerHTML = colaHtml(); }).catch(() => {});
     const j = await api('places/flex');
     FLEX = j.lista || []; FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
     FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; if (j.banco) { FLEX_BANCO = j.banco; ls.set('cen-banco', FLEX_BANCO); } FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
@@ -628,6 +630,24 @@ async function cargarFlex() {
     if (tab === 'cen' && RMODO === 'flex') pintarFlex();
   } catch (e) { if (tab === 'cen' && RMODO === 'flex') $('#recCab').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
 }
+// ⏸ PDFs de clientes esperando porque alguien está escaneando (arrancan solos al terminar)
+function colaHtml() {
+  if (!COLA) return '';
+  const esp = COLA.cola.filter(x => x.estado !== 'error'), err = COLA.cola.filter(x => x.estado === 'error'), ops = COLA.ops || [];
+  if (!esp.length && !err.length && !COLA.colecta && !ops.length) return '';
+  return '<div style="margin:8px 0;background:#fef9c3;border-radius:12px;padding:8px 10px;font-size:14px">' +
+    (ops.length ? '<div>🔫 Escaneando: <b>' + ops.map(o => esc(o.quien)).join(', ') + '</b></div>' : '') +
+    (esp.length || COLA.colecta ? '<div>⏸ En espera: ' + [esp.length ? esp.length + ' PDF Flex (' + esp.map(x => esc(x.usuario)).join(', ') + ')' : '', COLA.colecta ? COLA.colecta + ' PDF Colecta' : ''].filter(Boolean).join(' · ') +
+      '<br><small class="mut">' + (ops.length ? 'Arrancan solos, en orden, cuando nadie esté escaneando.' : 'Arrancando…') + '</small></div>' : '') +
+    err.map(x => '<div style="margin-top:6px;color:#b91c1c">⚠ PDF Flex de <b>' + esc(x.usuario) + '</b> (' + hhmm(x.t) + '): ' + esc(x.error || 'error') +
+      ' <button class="btn" data-colr="' + x.id + '" style="padding:3px 8px">↻ Reintentar</button> <button class="btn" data-cold="' + x.id + '" style="padding:3px 8px">✕ Descartar</button></div>').join('') + '</div>';
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-colr],[data-cold]'); if (!b) return;
+  const id = b.dataset.colr || b.dataset.cold, acc = b.dataset.colr ? 'reintentar' : 'descartar';
+  if (acc === 'descartar' && !confirm('¿Descartar este PDF? El cliente lo tendría que volver a subir.')) return;
+  try { await api('places/cola', { id, accion: acc }); await cargarFlex(); } catch (er) { alert('No se pudo: ' + er.message); }
+});
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
 const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
 const nroFx = (x) => '#' + String(x.nro || 0).padStart(4, '0');
@@ -643,6 +663,7 @@ function pintarFlex() {
   $('#recCab').innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:20px;flex:1">🛵 Flex</b>' +
       '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
     '<div class="kpis">' + kpi('ok', enC.length, '📦 en el centro', '#166534') + kpi('pend', porL.length, '⏳ por llegar', '#c2410c') + kpi('sal', despHoy, '🚚 despachados hoy', '#334155') + '</div>' +
+    '<div id="colaBox">' + colaHtml() + '</div>' +
     '<div class="fxdos">' +
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
@@ -690,7 +711,8 @@ function pintarFlexLista() {
       lineaTiempo(x) +
       (!x.sal ? '<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" data-fxll="ok" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'ok' ? 'background:#dcfce7;color:#166534;font-weight:800' : '') + '">✓ Llegó</button>' +
         '<button class="btn" data-fxll="falta" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'falta' ? 'background:#fee2e2;color:#b91c1c;font-weight:800' : '') + '">✕ No llegó</button></div>' : '') +
-      (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' : '') + '</div>' : '') + '</div>';
+      (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' +
+        '<button class="btn" data-corr="' + x.id + '" style="width:100%;margin-top:6px;padding:9px">✏ Corregir cordón</button>' : '') + '</div>' : '') + '</div>';
   const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
   const orden = (A) => A.sort((a, b) => (b.nro || 0) - (a.nro || 0));
   // separado por zona (CABA / 1er / 2do / 3er cordón / sin zona) con su cantidad y total
@@ -824,10 +846,44 @@ $('#recTandas').addEventListener('click', (e) => {
   if (ll) { const x = FLEX.find(f => f.id === ll.dataset.id), v = ll.dataset.fxll; if (!x || x.estado === v) return;
     api('places/flex', v === 'ok' ? { accion: 'ctl', ok: [x.id] } : { accion: 'ctl', noLlego: [x.id] }).then(() => { x.estado = v; x.tc = Date.now(); if (v !== 'ok') x.venta = null; sonar(true); pintarFlex(); cargarFlex && cargarFlex(); })
       .catch(er => alert('No se pudo: ' + er.message)); return; }
+  const cr = e.target.closest('[data-corr]'); if (cr) { corregirCordon(cr.dataset.corr); return; }
   if (e.target.closest('a,select,button')) return;
   const f = e.target.closest('[data-fxid]'); if (!f || !(tab === 'cen' && RMODO === 'flex')) return;
   fxAbierto = fxAbierto === f.dataset.fxid ? '' : f.dataset.fxid; pintarFlexLista();
 });
+// ✏ CORREGIR CORDÓN de un envío (me equivoqué al elegir la zona): solo ESE envío; el servidor recalcula lo que paga
+// el cliente y lo que se le paga al cadete con las tarifas de cada uno, y deja anotada la corrección.
+async function corregirCordon(id) {
+  const x = FLEX.find(f => f.id === id); if (!x) return;
+  let hist = [];
+  modal('<div class="vacio">Cargando…</div>', () => {});
+  try { hist = (await api('places/flex?corr=' + id)).lista || []; } catch (_) {}
+  const zbtn = (z) => '<button class="btn" data-cz="' + z + '" style="flex:1;padding:12px 4px;' + (x.zona === z ? 'opacity:.45' : '') + '"' + (x.zona === z ? ' disabled' : '') + '>' + ZN[z][0] + '</button>';
+  modal('<div style="font-size:20px;font-weight:800">✏ Corregir cordón</div>' +
+    '<div style="margin:6px 0"><b style="font:700 16px ui-monospace,monospace">' + numLindo(x.id) + '</b> · ' + esc(x.prov) + (x.dest ? '<br><span class="mut">' + esc(x.dest) + '</span>' : '') + '</div>' +
+    '<div>Ahora: ' + znChip(x.zona) + ' · cobrás <b>' + plata(precioFx(x)) + '</b> · cadete <b>' + plata(costoFx(x)) + '</b></div>' +
+    '<div class="sub" style="margin-top:10px">El cordón correcto</div><div style="display:flex;gap:6px">' + ['caba', 'c1', 'c2', 'c3'].map(zbtn).join('') + '</div>' +
+    '<div id="czPrev" style="margin-top:10px"></div>' +
+    '<div class="mut" style="font-size:12px;margin-top:6px">Cambia SOLO este paquete: no toca las tarifas ni otros envíos. Las cuentas del cliente y del cadete se recalculan solas.</div>' +
+    (hist.length ? '<div class="sub" style="margin-top:10px">Correcciones anteriores</div>' + hist.map(h => '<div class="mut" style="font-size:13px">' + diaTxt(h.t) + ' ' + hhmm(h.t) + ': ' + (ZN[h.antes] || ZN[''])[0] + ' → ' + (ZN[h.despues] || ZN[''])[0] +
+      ' · cliente ' + plata(h.venta0) + ' → ' + plata(h.venta1) + (h.costo0 != null || h.costo1 != null ? ' · cadete ' + plata(h.costo0) + ' → ' + plata(h.costo1) : '') + '</div>').join('') : '') +
+    '<button class="big sec" data-m="no" style="margin-top:10px">Cancelar</button>', () => {});
+  document.querySelectorAll('[data-cz]').forEach(b => b.onclick = async (e) => {
+    e.stopPropagation(); const z = b.dataset.cz;
+    document.querySelectorAll('[data-cz]').forEach(o => o.style.outline = o === b ? '3px solid #0d47a1' : '');
+    let v; try { v = await api('places/flex', { accion: 'corregir', id, zona: z, soloVer: true }); } catch (er) { alert('No se pudo: ' + er.message); return; }
+    const dif = (a, b) => { const d = (b || 0) - (a || 0); return d ? ' <b style="color:' + (d > 0 ? '#b91c1c' : '#166534') + '">(' + (d > 0 ? '+' : '−') + plata(Math.abs(d)) + ')</b>' : ' <span class="mut">(igual)</span>'; };
+    $('#czPrev').innerHTML = '<div style="background:#f1f5f9;border-radius:12px;padding:10px;font-size:15px">' + znChip(v.antes) + ' → ' + znChip(v.despues) +
+      '<div style="margin-top:6px">👤 Cliente: ' + (v.venta0 == null ? '<span class="mut">sin cargo (no se crea uno)</span>' : plata(v.venta0) + ' → <b>' + plata(v.venta1) + '</b>' + dif(v.venta0, v.venta1)) + '</div>' +
+      '<div>🏍 Cadete' + (v.cadete ? ' (' + esc(v.cadete) + ')' : '') + ': ' + (v.costo0 == null && v.costo1 == null ? '<span class="mut">todavía nada</span>' : plata(v.costo0) + ' → <b>' + plata(v.costo1) + '</b>' + dif(v.costo0, v.costo1)) + '</div></div>' +
+      '<button class="big ok" id="czOk" style="margin-top:8px">💾 Guardar corrección</button>';
+    $('#czOk').onclick = async (ev) => {
+      ev.stopPropagation(); $('#czOk').disabled = true;
+      try { await api('places/flex', { accion: 'corregir', id, zona: z }); $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); }
+      catch (er) { $('#czOk').disabled = false; alert('No se pudo: ' + er.message); }
+    };
+  });
+}
 // ⚙ Más: lo que no se usa todos los días
 function verMasFlex() {
   const b = (id, ic, t, d) => '<button class="masb" data-mas="' + id + '"><span>' + ic + '</span><div><b>' + t + '</b><small>' + d + '</small></div></button>';
@@ -2885,6 +2941,17 @@ setTimeout(revisarCompartidos, 800);
     if (document.title !== t) document.title = t;
   };
   setInterval(poner, 300);
+  // ⏸ COLA: la pantalla de la pistola abierta = "el centro está escaneando" → los PDF de los clientes esperan
+  const OPK = ls.get('cen-opk', '') || (() => { const k = Math.random().toString(36).slice(2, 10); ls.set('cen-opk', k); return k; })();
+  let opAbierta = false, opUlt = 0;
+  const opAvisar = (activo) => { if (!clave()) return; fetch(API + 'places/op', { method: 'POST', keepalive: true, headers: { 'X-Clave': clave(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ k: OPK, quien: 'Centro (celu)', activo }) }).catch(() => {}); };
+  setInterval(() => {
+    const sc = document.getElementById('scan'), ab = !!(sc && !sc.hidden);
+    if (ab && (!opAbierta || Date.now() - opUlt > 20000)) { opAbierta = true; opUlt = Date.now(); opAvisar(true); }
+    else if (!ab && opAbierta) { opAbierta = false; opAvisar(false); }
+  }, 1000);
+  window.addEventListener('pagehide', () => { if (opAbierta) opAvisar(false); });
   // al instante cuando se abre/cierra la pantalla de la pistola (sin esperar los 300 ms)
   const sc0 = document.getElementById('scan');
   if (sc0) new MutationObserver(poner).observe(sc0, { attributes: true, attributeFilter: ['hidden'] });
