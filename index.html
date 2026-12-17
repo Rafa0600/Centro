@@ -835,9 +835,29 @@ async function verCadetes() {
   $('#caOk').onclick = () => { const n = $('#caN').value.trim(), u = $('#caU').value.trim(); if (!n || !u) return alert('Poné nombre y usuario.'); op({ op: 'guardar', nombre: n, usuario: u }); };
   document.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { const c = de(b.dataset.cn); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, nuevaClave: true }, '¿Clave nueva para ' + c.nombre + '? La anterior deja de andar.'); });
   document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const c = de(b.dataset.ca); op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, activo: !c.activo }); });
-  document.querySelectorAll('[data-kpg]').forEach(b => b.onclick = () => { const c = de(b.dataset.kpg);
-    const pr = leerPrecios(document.querySelector('[data-kpr="' + c.id + '"]'));
-    op({ op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, precios: pr }, '¿Guardar los precios de ' + c.nombre + '?\nRigen desde el próximo despacho; lo que ya se llevó queda con el precio de ese día.'); });
+  // 💾 precios del cadete: si le debés paquetes en las zonas que cambian, se pregunta A (también a lo pendiente de pago) o B (solo próximos)
+  document.querySelectorAll('[data-kpg]').forEach(b => b.onclick = async () => { const c = de(b.dataset.kpg);
+    const pr = leerPrecios(document.querySelector('[data-kpr="' + c.id + '"]')), base = { op: 'guardar', id: c.id, usuario: c.usuario, nombre: c.nombre, precios: pr };
+    let rc; try { rc = (await api('places/flex', Object.assign({ accion: 'cadetes', op2: 'ver' }, base))).recalculo; } catch (er) { alert('No se pudo: ' + er.message); return; }
+    if (!rc || !rc.n) {
+      const por = !rc || rc.saldoAntes <= 0 ? 'Con ' + c.nombre + ' estás al día' : 'No le debés paquetes de las zonas que cambian';
+      return op(base, '¿Guardar los precios de ' + c.nombre + '?\n\n' + por + ': el precio nuevo se aplica a las próximas entregas.');
+    }
+    const zl = Object.entries(rc.zonas).map(([z, v]) => '<div>' + (ZN[z] || ZN[''])[0] + ': ' + v.n + ' paquete' + (v.n === 1 ? '' : 's') + ' · ' + plata(v.antes) + ' → <b>' + plata(v.despues) + '</b></div>').join('');
+    modal('<div style="font-size:20px;font-weight:800">¿Cómo querés aplicar esta modificación de precios?</div>' +
+      '<div class="mut" style="margin:6px 0">🏍 ' + esc(c.nombre) + ' · hoy le debés <b>' + plata(rc.saldoAntes) + '</b> (' + rc.pendientes + ' paquete' + (rc.pendientes === 1 ? '' : 's') + ' sin pagar)</div>' +
+      '<button class="big ok" id="kpA" style="margin-top:8px;text-align:left;padding:12px"><b>A · También a los envíos pendientes de pago</b><small style="display:block;font-weight:500;margin-top:4px">' + rc.n + ' paquete' + (rc.n === 1 ? '' : 's') + ' que ya se llevó y no le pagaste' + zl +
+        'Le debés: ' + plata(rc.saldoAntes) + ' → <b>' + plata(rc.saldoDespues) + '</b> (' + (rc.dif > 0 ? '+' : '−') + plata(Math.abs(rc.dif)) + ')</small></button>' +
+      '<button class="big" id="kpB" style="margin-top:8px;text-align:left;padding:12px;background:#e2e8f0;color:#0f172a"><b>B · Solo a las próximas entregas</b><small style="display:block;font-weight:500;margin-top:4px">Lo que ya se llevó queda igual: le seguís debiendo ' + plata(rc.saldoAntes) + '</small></button>' +
+      '<div class="mut" style="font-size:12px;margin-top:6px">Lo que ya le pagaste (aunque sea en parte) no cambia.</div>' +
+      '<button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => verCadetes());
+    const guardar = async (aplicar) => {
+      try { const r = await api('places/flex', Object.assign({ accion: 'cadetes', aplicar }, base)); const x = r.recalculo;
+        alert(x && x.aplicado ? '✓ Precios guardados y ' + x.n + ' paquete' + (x.n === 1 ? '' : 's') + ' recalculado' + (x.n === 1 ? '' : 's') + '.\nLe debías ' + plata(x.saldoAntes) + ' → ahora ' + plata(x.saldoDespues) + '.' : '✓ Precios guardados: rigen desde la próxima entrega.\nLe seguís debiendo ' + plata(rc.saldoAntes) + '.');
+        verCadetes(); cargarFlex(); } catch (er) { alert('No se pudo: ' + er.message); } };
+    $('#kpA').onclick = (e) => { e.stopPropagation(); guardar('pendientes'); };
+    $('#kpB').onclick = (e) => { e.stopPropagation(); guardar('proximas'); };
+  });
   document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { const c = de(b.dataset.cb); op({ op: 'borrar', id: c.id }, '¿Borrar a ' + c.nombre + '? Lo que ya se llevó queda guardado.'); });
   document.querySelectorAll('[data-cm]').forEach(b => b.onclick = async () => {
     const c = de(b.dataset.cm), t = 'Centro de Envío Más Que Blanco · tu app de envíos: ' + CADETE_URL + '\nUsuario: ' + c.usuario + '\nClave: ' + c.clave;
