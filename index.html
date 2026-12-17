@@ -574,6 +574,10 @@ $('#recTandas').onclick = (e) => {
 
 /* ---------- 🛵 FLEX de los proveedores (suben el PDF en su app; acá se controlan cuando los traen) ---------- */
 let RMODO = ls.get('cen-rmodo', 'colecta');                // "En el centro": Colecta (por defecto) | Flex
+let FLEX_DEV = ls.get('cen-flex-dev', []);
+const devDe = (id) => FLEX_DEV.find(d => d.id === id);
+const MOTIVO_DEV = { cancelado: 'Canceló el envío', otro: 'Otro motivo' };
+const cliNomFx = (cli, prov) => (FLEX_CLI[cli] || {}).alias || prov || cli || '';
 let FLEX = ls.get('cen-flex', []), FLEX_P = ls.get('cen-flex-p', { caba: 5500, c1: 5700, c2: 5900, c3: 9500 });
 let FLEX_T = ls.get('cen-flex-t', null), FLEX_CLI = ls.get('cen-flex-cli', {}), FLEX_CU = ls.get('cen-flex-cu', []), CADETES = ls.get('cen-cadetes', []);
 const cadNom = (id) => (CADETES.find(c => c.id === id) || {}).nombre || (id ? 'cadete' : 'sin cadete');
@@ -624,7 +628,7 @@ async function cargarFlex() {
   try {
     api('places/op').then(c => { COLA = c; if (tab === 'cen' && RMODO === 'flex' && $('#colaBox')) $('#colaBox').innerHTML = colaHtml(); }).catch(() => {});
     const j = await api('places/flex');
-    FLEX = j.lista || []; FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
+    FLEX = (j.lista || []).filter(x => x.estado !== 'dev'); FLEX_DEV = j.devs || []; ls.set('cen-flex-dev', FLEX_DEV);   // ↩ devueltos: fuera de todo lo pendiente FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
     FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; if (j.banco) { FLEX_BANCO = j.banco; ls.set('cen-banco', FLEX_BANCO); } FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
     ls.set('cen-flex', FLEX); ls.set('cen-flex-p', FLEX_P); ls.set('cen-flex-t', FLEX_T); ls.set('cen-flex-cli', FLEX_CLI); ls.set('cen-flex-cu', FLEX_CU);
     if (tab === 'cen' && RMODO === 'flex') pintarFlex();
@@ -664,6 +668,7 @@ function pintarFlex() {
       '<button class="btn" id="actYa" style="padding:4px 10px">↻</button></div>' +
     '<div class="kpis">' + kpi('ok', enC.length, '📦 en el centro', '#166534') + kpi('pend', porL.length, '⏳ por llegar', '#c2410c') + kpi('sal', despHoy, '🚚 despachados hoy', '#334155') + '</div>' +
     '<div id="colaBox">' + colaHtml() + '</div>' +
+    (FLEX_DEV.length ? '<button class="btn" id="btnDevs" style="width:100%;margin:4px 0;padding:8px;background:#f5f3ff;color:#5b21b6">↩ Devueltos al cliente · ' + FLEX_DEV.length + '</button>' : '') +
     '<div class="fxdos">' +
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
@@ -710,7 +715,8 @@ function pintarFlexLista() {
       ([x.barrio, x.loc, x.partido].filter(Boolean).length ? '<div>🏘 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' : '') +
       lineaTiempo(x) +
       (!x.sal ? '<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" data-fxll="ok" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'ok' ? 'background:#dcfce7;color:#166534;font-weight:800' : '') + '">✓ Llegó</button>' +
-        '<button class="btn" data-fxll="falta" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'falta' ? 'background:#fee2e2;color:#b91c1c;font-weight:800' : '') + '">✕ No llegó</button></div>' : '') +
+        '<button class="btn" data-fxll="falta" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'falta' ? 'background:#fee2e2;color:#b91c1c;font-weight:800' : '') + '">✕ No llegó</button>' +
+        '<button class="btn" data-fxdev="' + x.id + '" style="flex:1;padding:9px;background:#f5f3ff;color:#5b21b6">↩ Devolví</button></div>' : '') +
       (x.zona ? '<div class="pz"><div><b>' + plata(precioFx(x)) + '</b><span>cobrás</span></div><div><b>' + plata(costoFx(x)) + '</b><span>cadete</span></div><div><b class="gan" style="font-size:16px">' + ganTxt(ganFx(x)) + '</b><span>ganás</span></div></div>' +
         '<button class="btn" data-corr="' + x.id + '" style="width:100%;margin-top:6px;padding:9px">✏ Corregir cordón</button>' : '') + '</div>' : '') + '</div>';
   const suma = (A) => '<span style="text-transform:none">' + plata(A.reduce((a, x) => a + precioFx(x), 0)) + ' · ' + ganTxt(A.reduce((a, x) => a + ganFx(x), 0)) + '</span>';
@@ -847,10 +853,48 @@ $('#recTandas').addEventListener('click', (e) => {
     api('places/flex', v === 'ok' ? { accion: 'ctl', ok: [x.id] } : { accion: 'ctl', noLlego: [x.id] }).then(() => { x.estado = v; x.tc = Date.now(); if (v !== 'ok') x.venta = null; sonar(true); pintarFlex(); cargarFlex && cargarFlex(); })
       .catch(er => alert('No se pudo: ' + er.message)); return; }
   const cr = e.target.closest('[data-corr]'); if (cr) { corregirCordon(cr.dataset.corr); return; }
+  const dv = e.target.closest('[data-fxdev]'); if (dv) { devolverFx(dv.dataset.fxdev); return; }
+  if (e.target.closest('#btnDevs')) { verDevueltos(); return; }
   if (e.target.closest('a,select,button')) return;
   const f = e.target.closest('[data-fxid]'); if (!f || !(tab === 'cen' && RMODO === 'flex')) return;
   fxAbierto = fxAbierto === f.dataset.fxid ? '' : f.dataset.fxid; pintarFlexLista();
 });
+// ↩ DEVOLVÍ EL PAQUETE AL CLIENTE (canceló el envío u otro motivo): no se envía, se le descuenta lo cobrado,
+// el cadete no cobra nada y queda en el historial. Una sola vez por paquete (el servidor no deja repetir).
+function devolverFx(id) {
+  const x = FLEX.find(f => f.id === id); if (!x) return;
+  const monto = x.venta || 0;
+  modal('<div style="font-size:20px;font-weight:800">↩ Devolví el paquete</div>' +
+    '<div style="margin:6px 0"><b style="font:700 16px ui-monospace,monospace">' + numLindo(x.id) + '</b> · ' + esc(x.prov) + ' ' + (x.zona ? znChip(x.zona) : '') + (x.dest ? '<br><span class="mut">' + esc(x.dest) + '</span>' : '') + '</div>' +
+    '<div class="sub" style="margin-top:10px">Motivo</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;padding:8px 0;font-size:16px"><input type="radio" name="dvm" value="cancelado" checked style="width:22px;height:22px"> Canceló el envío</label>' +
+    '<label style="display:flex;gap:8px;align-items:center;padding:8px 0;font-size:16px"><input type="radio" name="dvm" value="otro" style="width:22px;height:22px"> Otro motivo</label>' +
+    '<textarea id="dvNota" placeholder="Observación (opcional)" style="width:100%;box-sizing:border-box;min-height:60px;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:15px system-ui"></textarea>' +
+    '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:8px;font-size:15px">' +
+      (monto ? '👤 Se le descuentan <b style="color:#166534">' + plata(monto) + '</b> de la cuenta de ' + esc(cliNomFx(x.cliente, x.prov)) : '👤 Este envío no tenía cargo: no hay nada para descontar') +
+      '<br>🏍 El cadete no cobra nada por este paquete<br>📋 Deja de figurar como pendiente (acá y en la app del cliente)</div>' +
+    '<div class="mut" style="font-size:12px;margin-top:6px">No se puede deshacer ni descontar dos veces.</div>' +
+    '<button class="big ok" id="dvOk" style="margin-top:10px;background:#5b21b6">↩ Confirmar devolución</button>' +
+    '<button class="big sec" data-m="no" style="margin-top:6px">Cancelar</button>', () => {});
+  $('#dvOk').onclick = async (ev) => {
+    ev.stopPropagation(); $('#dvOk').disabled = true;
+    const motivo = (document.querySelector('[name="dvm"]:checked') || {}).value || 'cancelado', nota = $('#dvNota').value.trim();
+    if (motivo === 'otro' && !nota && !confirm('¿Sin escribir el motivo?')) { $('#dvOk').disabled = false; return; }
+    try { await api('places/flex', { accion: 'devolver', id, motivo, nota }); $('#modal').style.display = 'none'; modalAbierto = false; fxAbierto = ''; await cargarFlex(); }
+    catch (er) { $('#dvOk').disabled = false; alert('No se pudo: ' + er.message); }
+  };
+}
+// historial de devueltos (últimos 60 días): seguimiento, cliente, fecha, motivo e importe descontado
+function verDevueltos() {
+  const tot = FLEX_DEV.reduce((a, d) => a + (d.monto || 0), 0);
+  modal('<div style="font-size:20px;font-weight:800">↩ Devueltos al cliente</div><div class="mut" style="margin-bottom:8px">' + FLEX_DEV.length + ' paquete' + (FLEX_DEV.length === 1 ? '' : 's') + ' · ' + plata(tot) + ' descontado · últimos 60 días</div>' +
+    '<div class="lista-m" style="max-height:60vh">' + FLEX_DEV.map(d => '<div class="mov"><div style="flex:1;min-width:0"><b style="font:700 15px ui-monospace,monospace">' + numLindo(d.id) + '</b> ' + (d.zona ? znChip(d.zona) : '') +
+      '<div class="cz">' + esc(cliNomFx(d.cliente, d.prov)) + ' · ' + diaTxt(d.t) + ' ' + hhmm(d.t) + '</div><div class="cz">' + esc(MOTIVO_DEV[d.motivo] || d.motivo) + (d.nota ? ' · ' + esc(d.nota) : '') + '</div></div>' +
+      '<div style="text-align:right"><b style="color:var(--ok)">' + (d.monto ? '+' + plata(d.monto) : '$0') + '</b></div></div>').join('') + '</div>' +
+    '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
+}
+const devTxt = (id) => { const d = devDe(id); return d ? '↩ Devuelto al cliente el ' + diaTxt(d.t) + ' (' + (MOTIVO_DEV[d.motivo] || d.motivo) + '): no se envía' : ''; };
+const devScan = (id) => { if (!devDe(id)) return false; scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>' + devTxt(id)); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); return true; };
 // ✏ CORREGIR CORDÓN de un envío (me equivoqué al elegir la zona): solo ESE envío; el servidor recalcula lo que paga
 // el cliente y lo que se le paga al cadete con las tarifas de cada uno, y deja anotada la corrección.
 async function corregirCordon(id) {
@@ -1212,6 +1256,7 @@ function movHtml(x) {
   return '<div class="mov"><div style="flex:1;min-width:0">' +
     (x.tipo === 'cargo' ? '📦 <b>' + diaLindo(x.dia) + '</b> · ' + x.n + ' envío' + (x.n === 1 ? '' : 's') +
         zonasDe(x).map(r => '<div class="cz">' + (ZN[r.z] || ZN[''])[0] + ' ' + r.n + ' × ' + plata(r.u) + ' = ' + plata(r.m) + '</div>').join('')
+      : x.tipo === 'dev' ? '↩ <b>Devuelto</b> · ' + fe(x.t) + ' ' + hhmm(x.t) + '<div class="cz">' + esc(x.nota) + '</div>'
       : '💵 <b>Pagó</b> · ' + fe(x.t) + ' ' + hhmm(x.t) + (x.nota ? '<div class="cz">' + esc(x.nota) + '</div>' : '') + ' <a href="#" data-bp="' + x.id + '" style="color:var(--mal);font-size:12px">borrar</a>') +
     '</div><div style="text-align:right;flex:0 0 auto"><b style="color:' + (x.tipo === 'cargo' ? 'var(--mal)' : 'var(--ok)') + '">' + (x.tipo === 'cargo' ? '−' : '+') + plata(x.monto) + '</b>' +
     '<div class="cz">saldo <b style="color:' + (x.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + saldoTxt(x.saldo) + '</b></div></div></div>';
@@ -1247,7 +1292,7 @@ function cuentaPng(c, m, pagoNuevo, dias) {
       txt(diaLindo(x.dia) + ' · ' + x.n + ' envío' + (x.n === 1 ? '' : 's'), 70, y + 42, '700 32px system-ui', '#0f172a');
       zonasDe(x).forEach((r, k) => txt((ZN[r.z] || ZN[''])[0] + ' ' + r.n + ' × ' + plata(r.u) + ' = ' + plata(r.m), 100, y + 82 + k * 40, '500 28px system-ui', '#475569'));
     } else {
-      txt('Pagó · ' + new Date(x.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }), 70, y + 42, '700 32px system-ui', '#166534');
+      txt((x.tipo === 'dev' ? 'Devuelto · ' : 'Pagó · ') + new Date(x.t).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' }), 70, y + 42, '700 32px system-ui', x.tipo === 'dev' ? '#5b21b6' : '#166534');
       if (x.nota) txt(x.nota, 70, y + 82, '500 28px system-ui', '#475569');
     }
     txt((cargo ? '−' : '+') + plata(x.monto), W - 290, y + 42, '800 32px system-ui', cargo ? '#b91c1c' : '#15803d', 'right');
@@ -1534,6 +1579,7 @@ function pedirZona(id, info) {
 async function scCodigoAlta(id, raw, ahora) {
   if ($('#scZona').style.display === 'flex') return;          // esperando cliente/zona de otro: no mezclar
   let seller = ''; try { const j = JSON.parse(String(raw).trim()); seller = String(j.sender_id || j.senderId || '').replace(/\D/g, ''); } catch (_) {}
+  if (devScan(id)) return;
   const x = FLEX.find(f => f.id === id);
   if (x && x.estado === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba cargado · ' + esc(x.prov) + ' ' + znChip(x.zona)); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   let zona = x && x.zona;
@@ -1565,6 +1611,7 @@ async function scCodigoAlta(id, raw, ahora) {
 
 // escanear en modo Flex: lo que hay que controlar = los Flex subidos por ese proveedor que no están ✓ (los que faltaron siguen)
 async function scCodigoFlex(id, ahora) {
+  if (devScan(id)) return;
   const x = FLEX.find(f => f.id === id);
   const det = x ? ' · ' + esc(x.dest || '') + ' ' + znChip(x.zona) : '';
   if (!VJ) {
@@ -1962,6 +2009,7 @@ function scCodigoRet(id) {
   if (!SC.cad) { pedirCadete(); return; }
   const x = FLEX.find(f => f.id === id), mal = (t) => { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + t); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); };
   if (SC.retL.includes(id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya lo escaneaste'); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (!x && devDe(id)) return mal(devTxt(id).replace(/^↩ /, ''));
   if (!x) return mal('No está cargado en Flex');
   if (x.sal) return mal('Ya salió con 🏍 ' + esc(cadNom(x.cad)) + ' (' + diaTxt(x.sal) + ')');
   if (x.estado !== 'ok') return mal('No está en el centro (' + (x.estado === 'falta' ? 'no llegó' : 'por llegar') + ')');
