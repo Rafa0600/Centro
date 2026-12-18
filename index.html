@@ -73,7 +73,7 @@
   .fx { display:flex; align-items:center; gap:8px; padding:9px 2px; border-bottom:1px solid var(--bd); }
   .fxk { cursor:pointer; border:2px solid transparent; }
   .fxk.on { border-color:#1e293b; background:#fff; }
-  .fxdos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+  .fxdos { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
   .fxdos button { border:0; border-radius:14px; padding:14px 6px; color:#fff; font:700 26px system-ui; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
   .fxdos b { font-size:16px; } .fxdos small { font-size:11px; font-weight:600; opacity:.85; }
   .fx2 { border-bottom:1px solid var(--bd); padding:10px 2px; cursor:pointer; }
@@ -135,9 +135,18 @@
   .tar input { width:100%; padding:8px 4px; border:2px solid #cbd5e1; border-radius:8px; font:700 15px system-ui; text-align:right; }
   .cta { display:flex; align-items:center; gap:8px; padding:10px 4px; border-bottom:1px solid var(--bd); cursor:pointer; }
   .mov { display:flex; gap:8px; padding:8px 2px; border-bottom:1px solid var(--bd); font-size:13px; align-items:flex-start; }
-  #scZona { position:absolute; inset:0; z-index:5; background:rgba(0,0,0,.82); display:none; flex-direction:column; justify-content:center; padding:18px; gap:10px; }
-  #scZona button { border:0; border-radius:16px; padding:18px; font:800 22px system-ui,sans-serif; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
-  #scZona button small { font-size:15px; opacity:.8; }
+  #scZona { position:fixed; inset:0; z-index:60; background:rgba(15,23,42,.42); display:none; align-items:center; justify-content:center; padding:12px; }
+  #scZona .zc { background:#111827; color:#fff; border-radius:18px; box-shadow:0 18px 50px rgba(0,0,0,.45); width:100%; max-width:430px; max-height:90vh; overflow:auto; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  #scZona .zt { text-align:center; font:800 17px system-ui; } #scZona .zt small { display:block; font:500 13px system-ui; opacity:.7; margin-top:3px; }
+  #scZona button { border:0; border-radius:12px; padding:11px 14px; font:700 16px system-ui,sans-serif; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+  #scZona button small { font-size:13px; opacity:.85; }
+  #scZona button.zsec { background:#1f2937; color:#e5e7eb; font-size:14px; justify-content:center; padding:9px; }
+  #scZona input, #scZona textarea { padding:11px 12px; border:0; border-radius:12px; font:600 16px system-ui; color:#0f172a; width:100%; box-sizing:border-box; }
+  #scZona textarea { min-height:70px; resize:vertical; font-weight:500; }
+  #scZona .zlab { font:700 12px system-ui; opacity:.7; text-transform:uppercase; letter-spacing:.04em; margin-top:4px; }
+  #zLocSug { display:flex; flex-direction:column; gap:5px; } #zLocSug button { padding:9px 12px; font-size:15px; background:#fff; color:#0f172a; }
+  #zLocSug .zn { font-size:12px; }
+  .zchips { display:flex; flex-wrap:wrap; gap:6px; } .zchips span { background:#374151; border-radius:12px; padding:6px 10px; font:600 13px system-ui; cursor:pointer; }
   .fx:last-child { border-bottom:0; }
   .fx .q { flex:1; min-width:0; }
   .fx .q div { font-size:13px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -149,7 +158,7 @@
   .estf button { flex:1; border:2px solid #cbd5e1; background:#fff; border-radius:10px; padding:7px 4px; font:700 13px system-ui; cursor:pointer; color:#334155; }
   .estf button.on { background:#1e293b; color:#fff; border-color:#1e293b; }
   #zSug { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; min-height:0; }
-  #zSug span { background:#fff; color:#0f172a; border-radius:14px; padding:7px 12px; font:700 15px system-ui; cursor:pointer; }
+  #zSug span { background:#fff; color:#0f172a; border-radius:12px; padding:6px 10px; font:600 14px system-ui; cursor:pointer; }
   .dias { display:flex; align-items:center; gap:8px; }
   .dias button { border:1px solid var(--bd); background:#fff; border-radius:10px; width:38px; height:36px; font-size:18px; cursor:pointer; }
   .dias button:disabled { opacity:.3; }
@@ -327,7 +336,7 @@
 <div id="scan" hidden>
   <div class="sbar"><b><span id="scIco">📷</span> <span id="scTit">Controlar</span> · +<span id="scCnt">0</span></b><select id="scCam" title="Cámara"></select><button id="scX">✕</button></div>
   <div class="vid" id="scVidBox"><video id="scVid" playsinline muted autoplay></video><div class="marco" id="scMarco"></div><div class="lec" id="scLec"><div style="font-size:64px">🔫</div><div style="font-size:18px;font-weight:700;margin:6px 0 14px">Escaneá con el lector</div><input id="scIn" autocomplete="off" spellcheck="false" placeholder="o escribí el número y Enter"></div><div class="flash" id="scFlash"></div><div id="scZona"></div></div>
-  <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="big ok" id="scFin" style="padding:14px">✅ Terminar control</button><button class="big sec" id="scCan" style="flex:0 0 auto;width:auto;padding:14px 16px">Cancelar</button></div></div>
+  <div class="res"><div class="tot" id="scTot"></div><div class="ult" id="scUlt">Apuntá al QR o al código de barras de la etiqueta.</div><div class="hist" id="scHist"></div><div style="display:flex;gap:8px;margin-top:10px"><button class="big" id="scMan" hidden style="flex:0 0 auto;width:auto;padding:14px 14px;background:#334155;color:#fff">✍ Envío manual</button><button class="big ok" id="scFin" style="padding:14px">✅ Terminar control</button><button class="big sec" id="scCan" style="flex:0 0 auto;width:auto;padding:14px 16px">Cancelar</button></div></div>
 </div>
 <div id="modal"><div></div></div>
 
@@ -579,6 +588,7 @@ const devDe = (id) => FLEX_DEV.find(d => d.id === id);
 const MOTIVO_DEV = { cancelado: 'Canceló el envío', otro: 'Otro motivo' };
 const cliNomFx = (cli, prov) => (FLEX_CLI[cli] || {}).alias || prov || cli || '';
 let FLEX = ls.get('cen-flex', []), FLEX_P = ls.get('cen-flex-p', { caba: 5500, c1: 5700, c2: 5900, c3: 9500 });
+let FLEX_LOCS = ls.get('cen-flex-locs', {});   // "caseros" → 'c1' (tabla de cordones del servidor)
 let FLEX_T = ls.get('cen-flex-t', null), FLEX_CLI = ls.get('cen-flex-cli', {}), FLEX_CU = ls.get('cen-flex-cu', []), CADETES = ls.get('cen-cadetes', []);
 const cadNom = (id) => (CADETES.find(c => c.id === id) || {}).nombre || (id ? 'cadete' : 'sin cadete');
 const TARIFA = { may: 'Mayorista', min: 'Minorista', per: 'Precio propio' };
@@ -629,6 +639,7 @@ async function cargarFlex() {
     api('places/op').then(c => { COLA = c; if (tab === 'cen' && RMODO === 'flex' && $('#colaBox')) $('#colaBox').innerHTML = colaHtml(); }).catch(() => {});
     const j = await api('places/flex');
     FLEX = (j.lista || []).filter(x => x.estado !== 'dev'); FLEX_DEV = j.devs || []; ls.set('cen-flex-dev', FLEX_DEV);   // ↩ devueltos: fuera de todo lo pendiente FLEX_P = j.precios || FLEX_P; AHORA = j.ahora || Date.now();
+    if (j.locs) { FLEX_LOCS = j.locs; ls.set('cen-flex-locs', FLEX_LOCS); }
     FLEX_T = j.tarifas || FLEX_T; FLEX_CLI = j.clientes || {}; if (j.banco) { FLEX_BANCO = j.banco; ls.set('cen-banco', FLEX_BANCO); } FLEX_CU = j.cuentas || []; CADETES = j.cadetes || CADETES; ls.set('cen-cadetes', CADETES);
     ls.set('cen-flex', FLEX); ls.set('cen-flex-p', FLEX_P); ls.set('cen-flex-t', FLEX_T); ls.set('cen-flex-cli', FLEX_CLI); ls.set('cen-flex-cu', FLEX_CU);
     if (tab === 'cen' && RMODO === 'flex') pintarFlex();
@@ -672,13 +683,14 @@ function pintarFlex() {
     '<div class="fxdos">' +
       (VJ ? '<button id="btnScan" style="background:#e65100">' + (scModo() === 'lector' ? '🔫' : '📷') + '<b>Seguir control</b><small>' + esc(VJ.prov) + ' · ' + Object.keys(VJ.ok).length + ' de ' + VJ.esp.length + (vjFlex ? '' : ' · Colecta') + '</small></button>'
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
-      '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>paquetes sueltos + zona</small></button></div>' +
+      '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>sueltos o envío manual</small></button>' +
+      '<button id="fxPdf" style="background:#6d28d9">📤<b>Subir PDF</b><small>etiquetas Flex de un cliente</small></button></div>' +
     (VJ ? '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>' : '') +
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
   if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
   $('#actYa').onclick = cargarFlex;
-  $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta');
+  $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta'); $('#fxPdf').onclick = elegirFlexPdf;
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
   $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
   // proveedores de lo que se está viendo
@@ -710,8 +722,10 @@ function pintarFlexLista() {
       '<span class="pv">' + esc(x.prov) + '</span>' +
       (x.zona ? '<span class="pr">' + plata(precioFx(x)) + '<br>' + ganTxt(ganFx(x)) + '</span>' : '') + '</div>' +
     (fxAbierto === x.id ? '<div class="det">' + (q ? estado(x) + '<br>' : '') +
-      '<div>📦 Envío <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</a></div>' +
-      (x.dest ? '<div>👤 ' + esc(x.dest) + '</div>' : '') + (x.dir ? '<div>📍 ' + esc(x.dir) + '</div>' : '') +
+      (esManual(x) ? '<div>✍ <b>' + esc(x.dest || 'Envío manual') + '</b><br><span class="mut">Nº ' + numLindo(x.id) + ' (escribilo en el lector para despacharlo)</span></div>'
+        : '<div>📦 Envío <a href="' + mlVenta(x.id) + '" target="_blank" rel="noopener" style="font:600 14px ui-monospace,monospace">' + numLindo(x.id) + '</a></div>' +
+      (x.dest ? '<div>👤 ' + esc(x.dest) + '</div>' : '') + (x.dir ? '<div>📍 ' + esc(x.dir) + '</div>' : '')) +
+      '<div>🏪 Cliente: <b>' + esc(x.prov || '—') + '</b> <button class="btn" data-reasig="' + x.id + '" style="padding:4px 9px;font-size:12px;margin-left:4px">👤 Cambiar cliente</button></div>' +
       ([x.barrio, x.loc, x.partido].filter(Boolean).length ? '<div>🏘 ' + esc([...new Set([x.barrio, x.loc, x.partido].filter(Boolean))].join(', ')) + (x.cp ? ' · CP ' + esc(x.cp) : '') + '</div>' : '') +
       lineaTiempo(x) +
       (!x.sal ? '<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" data-fxll="ok" data-id="' + x.id + '" style="flex:1;padding:9px;' + (x.estado === 'ok' ? 'background:#dcfce7;color:#166534;font-weight:800' : '') + '">✓ Llegó</button>' +
@@ -752,8 +766,8 @@ function pintarFlexLista() {
 function lineaTiempo(x) {
   const f = (t) => diaTxt(t) + ' ' + hhmm(t);
   const p = [];
-  p.push('<div>' + (x.pdf === 'escaneado' ? '🔫 Escaneado a mano' : '📄 Subido en PDF') + '<small>' + (x.t ? f(x.t) : '') + '</small></div>');
-  if (x.pdf !== 'escaneado') p.push(x.estado === 'ok' ? '<div>✓ Llegó al centro<small>' + (x.tc ? f(x.tc) : '') + '</small></div>'
+  p.push('<div>' + (x.pdf === 'escaneado' ? '🔫 Escaneado a mano' : x.pdf === 'manual' ? '✍ Cargado a mano (sin QR)' : '📄 Subido en PDF') + '<small>' + (x.t ? f(x.t) : '') + '</small></div>');
+  if (x.pdf !== 'escaneado' && x.pdf !== 'manual') p.push(x.estado === 'ok' ? '<div>✓ Llegó al centro<small>' + (x.tc ? f(x.tc) : '') + '</small></div>'
     : x.estado === 'falta' ? '<div class="mal">✕ No llegó en el control<small>' + (x.tc ? f(x.tc) : '') + '</small></div>' : '<div class="no">Llega al centro</div>');
   p.push(x.sal ? '<div>🚚 Salió con el cadete<small>' + f(x.sal) + '</small></div>' : '<div class="no">Sale con el cadete</div>');
   return '<div class="tl">' + p.join('') + '</div>';
@@ -873,6 +887,7 @@ $('#recTandas').addEventListener('click', (e) => {
     api('places/flex', v === 'ok' ? { accion: 'ctl', ok: [x.id] } : { accion: 'ctl', noLlego: [x.id] }).then(() => { x.estado = v; x.tc = Date.now(); if (v !== 'ok') x.venta = null; sonar(true); pintarFlex(); cargarFlex && cargarFlex(); })
       .catch(er => alert('No se pudo: ' + er.message)); return; }
   const cr = e.target.closest('[data-corr]'); if (cr) { corregirCordon(cr.dataset.corr); return; }
+  const ra = e.target.closest('[data-reasig]'); if (ra) { reasignarFx(ra.dataset.reasig); return; }
   const dv = e.target.closest('[data-fxdev]'); if (dv) { devolverFx(dv.dataset.fxdev); return; }
   if (e.target.closest('#btnDevs')) { verDevueltos(); return; }
   if (e.target.closest('a,select,button')) return;
@@ -947,6 +962,41 @@ async function corregirCordon(id) {
       catch (er) { $('#czOk').disabled = false; alert('No se pudo: ' + er.message); }
     };
   });
+}
+// 👤 CAMBIAR EL CLIENTE de un envío: cambia el dueño en la base (lo ve el cliente nuevo en su app). Mismo envío,
+// misma zona/fecha/estado; el cargo pasa de una cuenta a la otra (sin duplicar).
+const esManual = (x) => x.pdf === 'manual' || x.tipo === 'manual';
+function reasignarFx(id) {
+  const x = FLEX.find(f => f.id === id); if (!x) return;
+  const S = clientesSug();
+  modal('<div style="font-size:19px;font-weight:800">👤 Cambiar cliente</div>' +
+    '<div style="margin:4px 0 8px" class="mut">' + (esManual(x) ? '✍ ' + esc(x.dest || 'Envío manual') : 'Envío ' + numLindo(x.id)) + ' · ' + znChip(x.zona) + '<br>Ahora es de <b>' + esc(x.prov || '—') + '</b></div>' +
+    '<input id="raQ" placeholder="Buscar cliente…" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:2px solid #cbd5e1;border-radius:10px;font:600 15px system-ui">' +
+    '<div id="raL" style="max-height:38vh;overflow:auto;margin-top:6px"></div><div id="raPrev"></div>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Cancelar</button>', () => {});
+  const pinta = () => {
+    const q = sinAcento($('#raQ').value.trim());
+    const L = S.filter(a => !q || sinAcento(a.nombre).includes(q)).sort((a, b) => (b.id ? 1 : 0) - (a.id ? 1 : 0)).slice(0, 30);
+    $('#raL').innerHTML = L.map(a => '<div class="cta" data-ran="' + esc(a.nombre) + '" data-rai="' + esc(a.id || '') + '">' + (a.id ? '🏪' : '👤') + ' <span style="flex:1">' + esc(a.nombre) + '</span>' + (a.id ? '<small class="mut">tiene cuenta</small>' : '') + '</div>').join('') +
+      (q && !L.some(a => sinAcento(a.nombre) === q) ? '<div class="cta" data-ran="' + esc($('#raQ').value.trim()) + '" data-rai="">➕ <span style="flex:1">Nuevo: <b>' + esc($('#raQ').value.trim()) + '</b></span></div>' : '');
+  };
+  $('#raQ').oninput = pinta; pinta(); setTimeout(() => $('#raQ').focus(), 50);
+  $('#raL').onclick = async (e) => {
+    e.stopPropagation();
+    const d = e.target.closest('[data-ran]'); if (!d) return;
+    const body = { accion: 'reasignar', id, cliente: d.dataset.rai, alias: d.dataset.ran };
+    let v; try { v = await api('places/flex', Object.assign({ soloVer: true }, body)); } catch (er) { alert('No se pudo: ' + er.message); return; }
+    if (v.igual) { $('#raPrev').innerHTML = '<div class="aviso" style="margin-top:8px">Ya es de ese cliente.</div>'; return; }
+    $('#raPrev').innerHTML = '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:8px;font-size:15px"><b>' + esc(v.prov0 || '—') + '</b> → <b>' + esc(v.prov1) + '</b>' +
+      '<div style="margin-top:4px">💰 Cargo: ' + (v.venta0 == null ? '<span class="mut">sin cargo</span>' : plata(v.venta0) + ' en la cuenta de ' + esc(v.prov0 || '—') + ' → <b>' + plata(v.venta1) + '</b> en la de ' + esc(v.prov1)) + '</div>' +
+      '<div class="mut" style="font-size:12px;margin-top:4px">Es el mismo envío (no se duplica): conserva zona, fecha y estado. Lo ve ' + esc(v.prov1) + ' en su app.</div></div>' +
+      '<button class="big ok" id="raOk" style="margin-top:8px">💾 Cambiar a ' + esc(v.prov1) + '</button>';
+    $('#raOk').onclick = async (ev) => {
+      ev.stopPropagation(); $('#raOk').disabled = true;
+      try { await api('places/flex', body); $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); }
+      catch (er) { $('#raOk').disabled = false; alert('No se pudo: ' + er.message); }
+    };
+  };
 }
 // ⚙ Más: lo que no se usa todos los días
 function verMasFlex() {
@@ -1552,9 +1602,9 @@ function clientesSug() {
 function pedirCliente() {
   return new Promise(res => {
     const box = $('#scZona'), S = clientesSug();
-    box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">👤 ¿De qué cliente son?<br><small style="font:500 14px system-ui;opacity:.75">Primero el cliente, después escaneás los paquetes</small></div>' +
-      '<input id="zCli" placeholder="Nombre del cliente" autocomplete="off" value="' + esc(SC.cli ? SC.cli.nombre : '') + '" style="padding:16px;border:0;border-radius:14px;font:700 20px system-ui;text-align:center"><div id="zSug"></div>' +
-      '<button id="zCliOk" style="background:#16a34a;color:#fff;justify-content:center">Listo, a escanear</button><button id="zCliNo" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
+    box.innerHTML = '<div class="zc"><div class="zt">👤 ¿De qué cliente son?<small>' + (SC.manual ? 'Para el envío manual' : 'Primero el cliente, después escaneás los paquetes') + '</small></div>' +
+      '<input id="zCli" placeholder="Nombre del cliente" autocomplete="off" value="' + esc(SC.cli ? SC.cli.nombre : '') + '" style="text-align:center"><div id="zSug"></div>' +
+      '<button id="zCliOk" style="background:#16a34a;color:#fff;justify-content:center">' + (SC.manual ? 'Siguiente' : 'Listo, a escanear') + '</button><button id="zCliNo" class="zsec">Cancelar</button></div>';
     box.style.display = 'flex';
     const sug = () => {
       const q = sinAcento($('#zCli').value.trim());
@@ -1570,7 +1620,7 @@ function pedirCliente() {
       }
       box.style.display = 'none'; box.onclick = null;
       if (SC.modo === 'lector') setTimeout(() => $('#scIn').focus(), 50);
-      if (ok) scMostrar('', '👤 <b>' + esc(SC.cli.nombre) + '</b><br>Escaneá los paquetes: te pregunto la zona de cada uno.');
+      if (ok && !SC.manual) scMostrar('', '👤 <b>' + esc(SC.cli.nombre) + '</b><br>Escaneá los paquetes: te pregunto la zona de cada uno.');
       res(ok ? SC.cli : null);
     };
     $('#zCli').oninput = sug; $('#zCli').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fin(true); } }; sug();
@@ -1581,19 +1631,88 @@ function pedirCliente() {
     setTimeout(() => $('#zCli').focus(), 60);
   });
 }
+// localidad/barrio escrito → cordón, con la misma tabla de cordones que usa el servidor para los PDF
+const lindaLoc = (n) => n.replace(/\b\p{L}/gu, c => c.toUpperCase());
+function buscarLoc(q) {
+  q = sinAcento(q).replace(/\s+/g, ' ').trim(); if (q.length < 2) return [];
+  const K = Object.keys(FLEX_LOCS || {});
+  const emp = K.filter(k => k.startsWith(q)), pal = K.filter(k => !k.startsWith(q) && k.split(' ').some(w => w.startsWith(q))), con = K.filter(k => !emp.includes(k) && !pal.includes(k) && k.includes(q));
+  const vis = new Set();
+  return emp.sort((a, b) => a.length - b.length).concat(pal, con).filter(k => { const z = FLEX_LOCS[k]; const key = k.replace(/\./g, ''); if (vis.has(key)) return false; vis.add(key); return !!ZN[z]; })
+    .slice(0, 6).map(k => ({ n: lindaLoc(k), z: FLEX_LOCS[k] }));
+}
+// ✍ ENVÍO MANUAL (sin QR): cambio de producto, entrega de mercadería, retiro en una dirección…
+function pedirDetalle() {
+  return new Promise(res => {
+    const box = $('#scZona'), R = ['Cambio de producto', 'Entrega de mercadería', 'Entrega de venta', 'Retiro de producto'];
+    box.innerHTML = '<div class="zc"><div class="zt">✍ Envío manual<small>👤 ' + esc(SC.cli ? SC.cli.nombre : '') + ' · sin QR ni número de seguimiento</small></div>' +
+      '<div class="zlab">Detalle del envío</div><textarea id="zDet" placeholder="Ej. Cambio de producto · Entrega en Av. Corrientes 1500"></textarea>' +
+      '<div class="zchips">' + R.map(r => '<span data-dr="' + r + '">' + r + '</span>').join('') + '</div>' +
+      '<button id="zDetOk" style="background:#16a34a;color:#fff;justify-content:center">Siguiente: el cordón</button>' +
+      '<div style="display:flex;gap:6px"><button id="zDetCli" class="zsec" style="flex:1">👤 Cambiar cliente</button><button id="zDetNo" class="zsec" style="flex:1">Cancelar</button></div></div>';
+    box.style.display = 'flex';
+    const fin = (v) => { box.style.display = 'none'; box.onclick = null; res(v); };
+    box.onclick = (e) => {
+      const r = e.target.closest('[data-dr]'); if (r) { const t = $('#zDet'); t.value = t.value.trim() ? r.dataset.dr + ' · ' + t.value.trim() : r.dataset.dr + ' · '; t.focus(); return; }
+      if (e.target.closest('#zDetNo')) return fin(null);
+      if (e.target.closest('#zDetCli')) return fin('__cli');
+      if (e.target.closest('#zDetOk')) { const v = $('#zDet').value.trim().replace(/[·\s]+$/, ''); if (!v) { $('#zDet').style.outline = '3px solid #ef4444'; $('#zDet').focus(); return; } fin(v); }
+    };
+    $('#zDet').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#zDetOk').click(); } };
+    setTimeout(() => $('#zDet').focus(), 60);
+  });
+}
+async function envioManual() {
+  if (!SC || !SC.alta || $('#scZona').style.display === 'flex') return;
+  SC.manual = true;
+  try {
+    let det = null, el = null;
+    while (true) {
+      if (!SC.cli && !(await pedirCliente())) return;
+      det = await pedirDetalle();
+      if (det === '__cli') { SC.cli = null; continue; }
+      if (!det) return;
+      SC.altaCli = SC.cli.id || '';
+      el = await pedirZona('✍ Envío manual', '👤 ' + esc(SC.cli.nombre) + '<br>' + esc(det));
+      if (!el) return;
+      break;
+    }
+    ZONA_ULT = el.z; ls.set('cen-zona-ult', el.z);
+    const r = await api('places/flex', { accion: 'alta', manual: true, detalle: det, zona: el.z, loc: el.loc || '', alias: SC.cli.nombre, cliente: SC.cli.id || '' });
+    const f = r.fila; FLEX.unshift(f); ls.set('cen-flex', FLEX);
+    SC.n++; SC.altaTot = (SC.altaTot || 0) + (f.venta || 0); $('#scCnt').textContent = SC.n;
+    scMostrar('ok', '✍ <b>' + esc(det) + '</b><br>✓ ' + esc(f.prov) + ' · ' + znChip(f.zona) + ' ' + plata(f.venta) + '<br><small>Nº ' + numLindo(f.id) + '</small>');
+    scHist(f.id, 'ok'); scTotal(); scFlash('ok'); vibrar(1); sonar(true);
+  } catch (e) { scMostrar('mal', '✍ Envío manual<br>⚠ No se guardó: ' + esc(e.message)); scFlash('mal'); vibrar(3); sonar(false); }
+  finally { SC.manual = false; if (SC.modo === 'lector') setTimeout(() => $('#scIn').focus(), 50); }
+}
 function pedirZona(id, info) {
   return new Promise(res => {
     const box = $('#scZona'), col = { caba: '#16a34a', c1: '#ea580c', c2: '#0284c7', c3: '#65a30d' };
-    box.innerHTML = '<div style="color:#fff;text-align:center;font:700 16px system-ui"><span style="font:800 20px ui-monospace,monospace">' + numLindo(id) + '</span><br>' + info + '<br><small style="opacity:.7">Elegí la zona (o tecla 1-4)</small></div>' +
-      ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'outline:4px solid #fff;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null })) + '</small></button>').join('') +
-      '<button data-z="__cli" style="background:#1e293b;color:#fff;font-size:15px;justify-content:center">👤 Cambiar cliente</button>' +
-      '<button data-z="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
+    const pz = (z) => plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null }));
+    box.innerHTML = '<div class="zc"><div class="zt"><span style="font:800 18px ui-monospace,monospace">' + numLindo(id) + '</span><br><span style="font-weight:600;font-size:14px">' + info + '</span></div>' +
+      '<div class="zlab">📍 Por localidad o barrio</div>' +
+      '<input id="zLoc" placeholder="Ej. Caseros, San Isidro, Balvanera…" autocomplete="off" spellcheck="false"><div id="zLocSug"></div>' +
+      '<div class="zlab">o elegí el cordón (tecla 1-4)</div>' +
+      ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'box-shadow:0 0 0 3px #fff inset;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + pz(z) + '</small></button>').join('') +
+      '<div style="display:flex;gap:6px">' + (SC.manual ? '' : '<button data-z="__cli" class="zsec" style="flex:1">👤 Cambiar cliente</button>') + '<button data-z="" class="zsec" style="flex:1">Cancelar</button></div></div>';
     box.style.display = 'flex';
-    const fin = (z) => { box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z } : null); };
-    const tecla = (e) => { if (e.target.id === 'zAli' && e.key !== 'Escape') return; const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
+    let locElegida = '';
+    const fin = (z) => { box.style.display = 'none'; document.removeEventListener('keydown', tecla, true); box.onclick = null; res(z ? { z, loc: z === '__cli' ? '' : locElegida } : null); };
+    const sugs = () => buscarLoc($('#zLoc').value);
+    const pintaSug = () => { const L = sugs(); $('#zLocSug').innerHTML = $('#zLoc').value.trim() ? (L.length ? L.map(l => '<button data-z="' + l.z + '" data-loc="' + esc(l.n) + '"><span>' + esc(l.n) + '</span><span>' + znChip(l.z) + ' <small>' + pz(l.z) + '</small></span></button>').join('')
+      : '<div style="font-size:13px;opacity:.75;padding:2px 4px">No la tengo en la lista de cordones: elegí el cordón abajo.</div>') : ''; };
+    $('#zLoc').oninput = pintaSug;
+    const tecla = (e) => {
+      if (e.target.id === 'zLoc') {
+        if (e.key === 'Enter') { const L = sugs(); e.preventDefault(); e.stopPropagation(); if (L.length) { locElegida = L[0].n; fin(L[0].z); } return; }
+        if (e.key !== 'Escape') return;
+      }
+      if (e.key.length === 1 && /[a-záéíóúñü]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { $('#zLoc').focus(); return; }   // empezaste a escribir: va a la localidad
+      const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
     document.addEventListener('keydown', tecla, true);
     box.onclick = (e) => {
-      const b = e.target.closest('[data-z]'); if (b) fin(b.dataset.z); };
+      const b = e.target.closest('[data-z]'); if (b) { locElegida = b.dataset.loc || ''; fin(b.dataset.z); } };
   });
 }
 async function scCodigoAlta(id, raw, ahora) {
@@ -1602,7 +1721,7 @@ async function scCodigoAlta(id, raw, ahora) {
   if (devScan(id)) return;
   const x = FLEX.find(f => f.id === id);
   if (x && x.estado === 'ok') { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya estaba cargado · ' + esc(x.prov) + ' ' + znChip(x.zona)); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
-  let zona = x && x.zona;
+  let zona = x && x.zona, locAlta = '';
   if (!zona) {
     const cli = x ? x.cliente : (Object.keys(FLEX_CLI).find(k => k === 's' + seller) || ''), quien = x ? x.prov : seller ? (((FLEX_CLI['s' + seller] || {}).alias) || 'Vendedor #' + seller) : 'Sin vendedor (código de barras)';
     bip();
@@ -1615,11 +1734,11 @@ async function scCodigoAlta(id, raw, ahora) {
       break;
     }
     if (!el) { scMostrar('', 'Cancelado: ' + numLindo(id)); return; }
-    zona = el.z; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
+    zona = el.z; locAlta = el.loc || ''; ZONA_ULT = zona; ls.set('cen-zona-ult', zona);
   }
   const alias = SC.cli ? SC.cli.nombre : '';
   try {
-    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, alias: alias || '', cliente: SC.cli ? SC.cli.id : '' });
+    const r = await api('places/flex', { accion: 'alta', id, seller: seller || (x && x.seller) || '', zona, loc: locAlta || '', alias: alias || '', cliente: SC.cli ? SC.cli.id : '' });
     if (alias && seller && !(SC.cli && SC.cli.id)) FLEX_CLI['s' + seller] = Object.assign(FLEX_CLI['s' + seller] || { tarifa: 'min' }, { alias });
     if (alias && r.fila && r.fila.cliente) FLEX_CLI[r.fila.cliente] = Object.assign(FLEX_CLI[r.fila.cliente] || { tarifa: 'min' }, { alias });
     const f = r.fila; const i = FLEX.findIndex(g => g.id === id); if (i >= 0) FLEX[i] = f; else FLEX.unshift(f); ls.set('cen-flex', FLEX);
@@ -1776,6 +1895,7 @@ async function abrirScan(modoScan) {
   SC.ret = modoScan === 'retiro'; if (SC.ret) { SC.flex = true; SC.retL = []; SC.cad = null; }
   $('#scTit').textContent = SC.ret ? 'Retira cadete' : SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
   $('#scFin').textContent = SC.ret ? '✅ Confirmar retiro' : SC.alta ? '✅ Listo' : '✅ Terminar control';
+  $('#scMan').hidden = !SC.alta; $('#scMan').onclick = envioManual;
   if (SC.flex) cargarFlex();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
   if (scModo() === 'lector') abrirLector(); else abrirCamara();
@@ -1792,7 +1912,7 @@ function abrirLector() {
   pararCamara(); SC.modo = 'lector';
   $('#scVidBox').classList.add('lector'); $('#scIco').textContent = '🔫';
   scOpciones(SC.ds); $('#scCam').value = '__lector';
-  scMostrar('', SC.ret ? (SC.cad ? 'Escaneá lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
+  scMostrar('', SC.ret ? (SC.cad ? 'Escaneá lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.<br><small>Sin QR (cambio, entrega…): ✍ Envío manual</small>' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
   setTimeout(() => $('#scIn').focus(), 50);
 }
 async function abrirCamara() {
