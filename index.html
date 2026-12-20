@@ -2602,8 +2602,14 @@ async function cargarRes() {
     ls.set('cen-c-trab', { pcs: PCS, trab: TRAB, ahora: AHORA });
     if (REPORT === null) { REPORT = TRAB.filter(t => !activo(t)).map(t => t.id); guardarRep(); }
     // ¿terminó alguno que todavía no reporté? → reporte en pantalla (una sola vez)
-    const fin = TRAB.find(t => !activo(t) && !REPORT.includes(t.id) && (t.hechos || REPORT.includes(-t.id)) && AHORA - (t.terminado || t.actualizado) < 2 * 86400000);
-    TRAB.filter(t => !activo(t) && !t.hechos && !REPORT.includes(t.id) && !REPORT.includes(-t.id)).forEach(t => REPORT.push(t.id)); guardarRep();
+    // ¿cuáles avisar en ESTE celular? (⚙ Ajustes → 🔔 Avisos). Lo viejo no se avisa: queda en la lista de Recibidos.
+    const modoAv = ls.get('cen-avisos', 'mios'), edad = (t) => AHORA - (t.terminado || t.actualizado || t.creado || 0);
+    const avisable = (t) => { const mio = REPORT.includes(-t.id);
+      if (modoAv === 'no') return false;
+      if (mio) return edad(t) < 6 * 3600000;                         // lo mandé yo desde acá: hasta 6 h después
+      return modoAv === 'todos' && !!t.hechos && edad(t) < 30 * 60000; };   // de otro: solo si terminó hace menos de 30 min
+    const fin = TRAB.find(t => !activo(t) && !REPORT.includes(t.id) && avisable(t));
+    TRAB.filter(t => !activo(t) && !REPORT.includes(t.id) && !avisable(t)).forEach(t => REPORT.push(t.id)); guardarRep();   // los demás: vistos sin cartel
     if (fin && !modalAbierto && !PDF && !SC) { REPORT.push(fin.id); guardarRep(); abrirReporte(fin.id, true); }
   } catch (e) { $('#resLista').innerHTML = '<div class="vacio">⚠ ' + esc(e.message) + '</div>'; }
 }
@@ -2936,10 +2942,20 @@ function pintarAjustes(m) {
   c.innerHTML = grupo('cp', AJ_GRUPOS[0][0], AJ_GRUPOS[0][1], AJ_GRUPOS[0][2].map(x => b(...x)).join('')) +
     grupo('acc', '🔑 Accesos de clientes', AJ.cuentas.length + ' · usuario y clave para su app', accesosHtml()) +
     grupo('srv', AJ_GRUPOS[1][0], AJ_GRUPOS[1][1], AJ_GRUPOS[1][2].map(x => b(...x)).join('')) +
+    grupo('av', '🔔 Avisos en este celular', ({ mios: 'solo lo que mando yo', todos: 'todos los PDF', no: 'ninguno' })[ls.get('cen-avisos', 'mios')], avisosHtml()) +
     grupo('sis', AJ_GRUPOS[2][0], AJ_GRUPOS[2][1], AJ_GRUPOS[2][2].map(x => b(...x)).join(''));
   c.querySelectorAll('details.grp').forEach(d => d.ontoggle = () => { d.open ? AJ_ABIERTOS.add(d.dataset.g) : AJ_ABIERTOS.delete(d.dataset.g); ls.set('cen-aj-abiertos', [...AJ_ABIERTOS]); });
+  c.querySelectorAll('[data-av]').forEach(x => x.onchange = () => { ls.set('cen-avisos', x.dataset.av); pintarAjustes(m); });
   c.querySelectorAll('[data-aj]').forEach(x => x.onclick = () => { const k = x.dataset.aj; if (k !== 'miclave') m.remove(); AJ_ACC[k](); });
   pintarAccesos(m);
+}
+function avisosHtml() {
+  const v = ls.get('cen-avisos', 'mios');
+  const op = (k, t, d) => '<label class="cta" style="cursor:pointer"><input type="radio" name="cenAv" data-av="' + k + '"' + (v === k ? ' checked' : '') + ' style="width:20px;height:20px"><div><b>' + t + '</b><div class="mut" style="font-size:12px">' + d + '</div></div></label>';
+  return '<div class="mut" style="margin:0 2px 6px">El cartel «¡Listo!» / «Frenado» cuando la PC termina un PDF. Se elige en cada celular por separado; los reportes siempre quedan en <b>Recibidos</b>.</div>' +
+    op('mios', 'Solo los PDF que mando desde este celular', 'Hasta 6 horas después de terminar. Recomendado.') +
+    op('todos', 'Todos los PDF', 'También los que manda otro, solo si terminaron hace menos de 30 minutos.') +
+    op('no', 'Ninguno', 'No aparece ningún cartel al abrir.');
 }
 function accesosHtml() {
   return '<div class="mut" style="margin:0 2px 6px">Cada cliente entra a <b>' + PV_URL.replace('https://', '') + '</b> con su usuario y clave y ve solo lo suyo.</div>' +
