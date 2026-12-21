@@ -75,6 +75,8 @@
   .fxk.on { border-color:#1e293b; background:#fff; }
   .fxdos { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
   .fxdos button { border:0; border-radius:14px; padding:14px 6px; color:#fff; font:700 26px system-ui; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  details.qrconf { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:6px 10px; margin-top:10px; }
+  details.qrconf summary { cursor:pointer; font-weight:800; color:#9a3412; padding:4px 0; }
   .fxacc { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:6px; margin-top:8px; }
   .fxacc button { border:1px solid #c7d2fe; background:#eef2ff; color:#1e3a8a; border-radius:12px; padding:10px 4px; font:700 13px system-ui,sans-serif; cursor:pointer; }
   .fxacc i { font-style:normal; background:#1e3a8a; color:#fff; border-radius:10px; padding:1px 7px; margin-left:2px; }
@@ -672,7 +674,7 @@ document.addEventListener('click', async (e) => {
   if (acc === 'descartar' && !confirm('¿Descartar este PDF? El cliente lo tendría que volver a subir.')) return;
   try { await api('places/cola', { id, accion: acc }); await cargarFlex(); } catch (er) { alert('No se pudo: ' + er.message); }
 });
-const fxQrFaltan = (L) => { try { return L.filter(x => !QR_PAS[x.id]).length; } catch (_) { return L.length; } };
+const fxQrFaltan = (L) => { try { L = qrBase(); return L.filter(x => !QR_PAS[x.id]).length; } catch (_) { return L.length; } };
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
 const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
 const nroFx = (x) => '#' + String(x.nro || 0).padStart(4, '0');
@@ -695,7 +697,7 @@ function pintarFlex() {
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
       '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>sueltos o envío manual</small></button>' +
       '<button id="fxPdf" style="background:#6d28d9">📤<b>Subir PDF</b><small>etiquetas Flex de un cliente</small></button></div>' +
-    '<div class="fxacc"><button data-fxa="qr">🔳 QR que llegaron' + (enC.length ? ' <i>' + (fxQrFaltan(enC) || '✓') + '</i>' : '') + '</button>' +
+    '<div class="fxacc"><button data-fxa="qr">🔳 QR que llegaron' + (enC.length || FLEX.some(x => { try { return qrPorLlegar(x) && QR_CONF.has(qrProv(x)); } catch (_) { return false; } }) ? ' <i>' + (fxQrFaltan(enC) || '✓') + '</i>' : '') + '</button>' +
       '<button data-fxa="ctas">💰 Cuenta cliente</button><button data-fxa="cad">🏍 Cuenta cadete</button></div>' +
     (VJ ? '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>' : '') +
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
@@ -2832,6 +2834,10 @@ const qrTexto = (x) => { const s = qrSeller(x); return '{"id":"' + x.id + '","se
 function qrSvg(txt) { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: 8, margin: 4, scalable: true }); }
 const qrProv = (x) => x.prov || 'Sin proveedor';
 let QR_SEL = new Set(), QR_FALTAN = ls.get('cen-qr-faltan', true);
+// ⏳ proveedores de confianza: sus Flex "por llegar" también salen en los QR (los pasás antes de que lleguen)
+let QR_CONF = new Set(ls.get('cen-qr-confio', []));
+const qrPorLlegar = (x) => x.estado !== 'ok' && x.estado !== 'falta' && !x.sal;
+const qrBase = () => FLEX.filter(x => enCentroFx(x) || (qrPorLlegar(x) && QR_CONF.has(qrProv(x))));
 async function verQrFlex() {
   modal('<div class="vacio">Cargando los Flex…</div>', () => {});
   try { await Promise.all([cargarFlex(), window.qrcode ? 0 : cargarScript(QR_LIB)]); }
@@ -2839,30 +2845,36 @@ async function verQrFlex() {
   qrPasadosLimpiar(); pintarQrFlex();
 }
 function qrLista() {
-  const L = FLEX.filter(enCentroFx).filter(x => !QR_SEL.size || QR_SEL.has(qrProv(x))).filter(x => !QR_FALTAN || !QR_PAS[x.id]);
+  const L = qrBase().filter(x => !QR_SEL.size || QR_SEL.has(qrProv(x))).filter(x => !QR_FALTAN || !QR_PAS[x.id]);
   const oz = { caba: 0, c1: 1, c2: 2, c3: 3 };
   return L.sort((a, b) => qrProv(a).localeCompare(qrProv(b)) || ((oz[a.zona] ?? 9) - (oz[b.zona] ?? 9)) || String(a.id).localeCompare(String(b.id)));
 }
 function pintarQrFlex() {
-  const enC = FLEX.filter(enCentroFx), porProv = {};
+  const enC = qrBase(), porProv = {}, pend = {};
+  FLEX.filter(qrPorLlegar).forEach(x => { pend[qrProv(x)] = (pend[qrProv(x)] || 0) + 1; });
+  const nPend = enC.filter(qrPorLlegar).length;
+  const confHtml = Object.keys(pend).length ? '<details class="qrconf"' + (QR_CONF.size ? ' open' : '') + '><summary>⏳ Sumar lo que está por llegar' + (QR_CONF.size ? ' · ' + QR_CONF.size + ' proveedor' + (QR_CONF.size === 1 ? '' : 'es') : '') + '</summary>' +
+    '<div class="mut" style="margin:2px 2px 6px">Los clientes de confianza: sus Flex salen acá aunque todavía no llegaron, para pasarlos ya. Queda guardado en este celular.</div>' +
+    Object.keys(pend).sort((a, b) => a.localeCompare(b)).map(p => '<label class="cta" style="cursor:pointer;padding:8px 10px"><input type="checkbox" data-qc="' + esc(p) + '"' + (QR_CONF.has(p) ? ' checked' : '') + ' style="width:22px;height:22px"><div><b>' + esc(p) + '</b> <span class="mut">· ' + pend[p] + ' por llegar</span></div></label>').join('') + '</details>' : '';
   enC.forEach(x => { const p = qrProv(x); (porProv[p] = porProv[p] || { n: 0, f: 0 }).n++; if (!QR_PAS[x.id]) porProv[p].f++; });
   const provs = Object.keys(porProv).sort((a, b) => a.localeCompare(b));
   [...QR_SEL].forEach(p => { if (!porProv[p]) QR_SEL.delete(p); });
   const L = qrLista(), sinSel = L.filter(x => !qrSeller(x)).length, nProv = new Set(L.map(qrProv)).size;
   const chip = (p, on, txt) => '<button class="btn" data-qp="' + esc(p) + '" style="margin:3px;padding:8px 10px;' + (on ? 'background:#0d47a1;color:#fff;font-weight:800' : '') + '">' + txt + '</button>';
   modal('<div style="font-size:20px;font-weight:800">🔳 QR de los Flex que llegaron</div>' +
-    '<div class="mut">Los paquetes Flex que están ✓ en el centro, con el mismo QR de la etiqueta, para pasarlos con la app Flex de Mercado Libre.</div>' +
+    '<div class="mut">Los paquetes Flex que están ✓ en el centro' + (QR_CONF.size ? ' y los ⏳ por llegar de los que elegiste' : '') + ', con el mismo QR de la etiqueta, para pasarlos con la app Flex de Mercado Libre.</div>' + confHtml +
     (enC.length ? '<div class="sub" style="margin-top:10px">Proveedor</div><div>' + chip('', !QR_SEL.size, 'Todos · ' + enC.length) +
       provs.map(p => chip(p, QR_SEL.has(p), esc(p) + ' · ' + porProv[p].n + (porProv[p].f < porProv[p].n ? ' <small>(faltan ' + porProv[p].f + ')</small>' : ''))).join('') + '</div>' +
       '<label style="display:flex;gap:8px;align-items:center;margin:10px 2px;font-weight:700"><input type="checkbox" id="qrF"' + (QR_FALTAN ? ' checked' : '') + ' style="width:22px;height:22px"> Solo los que todavía no pasé</label>' +
-      '<div style="background:#f1f5f9;border-radius:12px;padding:10px;text-align:center;font-size:18px"><b style="font-size:30px">' + L.length + '</b> QR' + (nProv > 1 ? ' · ' + nProv + ' proveedores' : '') + '</div>' +
+      '<div style="background:#f1f5f9;border-radius:12px;padding:10px;text-align:center;font-size:18px"><b style="font-size:30px">' + L.length + '</b> QR' + (nProv > 1 ? ' · ' + nProv + ' proveedores' : '') + (L.some(qrPorLlegar) ? '<div style="font-size:13px;color:#9a3412">incluye ' + L.filter(qrPorLlegar).length + ' ⏳ por llegar</div>' : '') + '</div>' +
       (sinSel ? '<div class="mut" style="margin-top:6px;color:#b45309">⚠ ' + sinSel + ' sin Seller ID (se cargaron con el código de barras): su QR va sin vendedor y la app podría no tomarlo.</div>' : '') +
       '<button class="big ok" id="qrPlay" style="margin-top:10px"' + (L.length ? '' : ' disabled') + '>▶ Pasar uno por uno</button>' +
       '<button class="big" id="qrHoja" style="margin-top:8px;background:#1e293b;color:#fff"' + (L.length ? '' : ' disabled') + '>🖨 Hoja con todos los QR</button>' +
       (Object.keys(QR_PAS).length ? '<button class="btn" id="qrReset" style="margin-top:10px;width:100%">↺ Empezar de cero (olvidar los ya pasados)</button>' : '')
-      : '<div class="vacio">No hay paquetes Flex ✓ en el centro ahora.</div>') +
+      : '<div class="vacio">No hay paquetes Flex ✓ en el centro ahora.' + (Object.keys(pend).length ? '<br>Podés sumar los ⏳ por llegar de un cliente de confianza (arriba).' : '') + '</div>') +
     '<button class="big sec" data-m="no" style="margin-top:8px">Cerrar</button>', () => {});
   document.querySelectorAll('[data-qp]').forEach(b => b.onclick = (e) => { e.stopPropagation(); const p = b.dataset.qp; if (!p) QR_SEL.clear(); else QR_SEL.has(p) ? QR_SEL.delete(p) : QR_SEL.add(p); pintarQrFlex(); });
+  document.querySelectorAll('[data-qc]').forEach(c => c.onchange = () => { const p = c.dataset.qc; c.checked ? QR_CONF.add(p) : QR_CONF.delete(p); ls.set('cen-qr-confio', [...QR_CONF]); pintarQrFlex(); });
   if ($('#qrF')) $('#qrF').onchange = (e) => { QR_FALTAN = e.target.checked; ls.set('cen-qr-faltan', QR_FALTAN); pintarQrFlex(); };
   if ($('#qrReset')) $('#qrReset').onclick = (e) => { e.stopPropagation(); if (!confirm('¿Olvidar cuáles ya pasaste? Vuelven a aparecer todos.')) return; QR_PAS = {}; ls.set('cen-qr-pasados', QR_PAS); pintarQrFlex(); };
   if ($('#qrPlay')) $('#qrPlay').onclick = (e) => { e.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false; qrPasar(L); };
@@ -2910,7 +2922,7 @@ function qrMostrar() {
   QR_PAS[x.id] = Date.now(); ls.set('cen-qr-pasados', QR_PAS);
   const z = ZN[x.zona || ''] || ZN[''];
   mid.innerHTML = '<div class="qbox">' + qrSvg(qrTexto(x)) + '</div>' +
-    '<div class="qinf"><b>' + numLindo(x.id) + '</b> <span style="background:' + z[1] + ';color:' + z[2] + '">' + z[0] + '</span><br><small>' + esc(qrProv(x)) + ' · ' + k + ' de ' + delProv.length + (x.dest ? ' · ' + esc(x.dest) : '') + '</small></div>';
+    '<div class="qinf"><b>' + numLindo(x.id) + '</b> <span style="background:' + z[1] + ';color:' + z[2] + '">' + z[0] + '</span>' + (qrPorLlegar(x) ? ' <span style="background:#ffedd5;color:#9a3412">⏳ por llegar</span>' : '') + '<br><small>' + esc(qrProv(x)) + ' · ' + k + ' de ' + delProv.length + (x.dest ? ' · ' + esc(x.dest) : '') + '</small></div>';
 }
 function qrAvanzar(manual) {
   const { L } = QRP;
@@ -2932,7 +2944,7 @@ function qrHoja(L) {
   const w = window.open('', '_blank'); if (!w) return alert('El navegador bloqueó la ventana: permití ventanas emergentes.');
   const grupos = {}; L.forEach(x => (grupos[qrProv(x)] = grupos[qrProv(x)] || []).push(x));
   const html = Object.entries(grupos).map(([p, xs]) => '<h2>' + esc(p) + ' <small>' + xs.length + ' paquete' + (xs.length === 1 ? '' : 's') + '</small></h2><div class="g">' +
-    xs.map(x => '<div class="c">' + qrSvg(qrTexto(x)) + '<b>' + numLindo(x.id) + '</b><span>' + (ZN[x.zona || ''] || ZN[''])[0] + '</span></div>').join('') + '</div>').join('');
+    xs.map(x => '<div class="c">' + qrSvg(qrTexto(x)) + '<b>' + numLindo(x.id) + '</b><span>' + (ZN[x.zona || ''] || ZN[''])[0] + (qrPorLlegar(x) ? ' · ⏳ por llegar' : '') + '</span></div>').join('') + '</div>').join('');
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR Flex · ' + L.length + '</title><style>' +
     'body{font:14px system-ui,sans-serif;margin:16px;color:#0f172a}h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:18px 0 6px;padding:6px 10px;background:#0d47a1;color:#fff;border-radius:8px;break-after:avoid}' +
     'h2 small{font-weight:500;opacity:.85}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.c{border:1px solid #cbd5e1;border-radius:8px;padding:6px;text-align:center;break-inside:avoid}' +
