@@ -75,6 +75,9 @@
   .fxk.on { border-color:#1e293b; background:#fff; }
   .fxdos { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:10px; }
   .fxdos button { border:0; border-radius:14px; padding:14px 6px; color:#fff; font:700 26px system-ui; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .fxacc { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:6px; margin-top:8px; }
+  .fxacc button { border:1px solid #c7d2fe; background:#eef2ff; color:#1e3a8a; border-radius:12px; padding:10px 4px; font:700 13px system-ui,sans-serif; cursor:pointer; }
+  .fxacc i { font-style:normal; background:#1e3a8a; color:#fff; border-radius:10px; padding:1px 7px; margin-left:2px; }
   .fxdos b { font-size:16px; } .fxdos small { font-size:11px; font-weight:600; opacity:.85; }
   .fx2 { border-bottom:1px solid var(--bd); padding:10px 2px; cursor:pointer; }
   .fx2.abierto { background:#f8fafc; }
@@ -200,10 +203,15 @@
   .aj .hoja { background:var(--bg); width:100%; max-width:560px; max-height:92vh; overflow:auto; border-radius:18px 18px 0 0; padding:14px 14px calc(16px + env(safe-area-inset-bottom)); }
   .aj h3 { margin:2px 2px 10px; font-size:18px; display:flex; align-items:center; justify-content:space-between; }
   .aj .sec { font-size:12px; font-weight:800; color:var(--mut); text-transform:uppercase; margin:14px 2px 6px; }
-  .aj details.grp { background:#fff; border-radius:14px; padding:4px 10px 10px; margin-top:10px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
-  .aj details.grp > summary { cursor:pointer; list-style:none; font:800 16px system-ui,sans-serif; padding:10px 22px 6px 2px; display:block; position:relative; }
+  .aj details.grp { background:#fff; border-radius:12px; padding:0 10px; margin-top:6px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .aj details.grp[open] { padding-bottom:10px; box-shadow:0 2px 8px rgba(0,0,0,.12); }
+  .aj .ajtop { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px; }
+  .aj .ajtop button { border:0; border-radius:14px; background:#0d47a1; color:#fff; font:700 13px system-ui,sans-serif; padding:12px 4px; display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; line-height:1.15; }
+  .aj .ajtop button span { font-size:26px; }
+  .aj #ajBusca { width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:12px; padding:10px 12px; margin:2px 0 4px; background:#fff; }
+  .aj details.grp > summary { cursor:pointer; list-style:none; font:800 16px system-ui,sans-serif; padding:11px 22px 11px 2px; display:block; position:relative; }
   .aj details.grp > summary::-webkit-details-marker { display:none; }
-  .aj details.grp > summary::after { content:'▾'; position:absolute; right:4px; top:10px; color:var(--mut); }
+  .aj details.grp > summary::after { content:'▾'; position:absolute; right:4px; top:50%; transform:translateY(-50%); color:var(--mut); font-size:18px; }
   .aj details.grp:not([open]) > summary::after { content:'▸'; }
   .aj details.grp > summary small { display:block; font-weight:600; color:var(--mut); font-size:12px; margin-top:2px; }
   #pcs.vivo::after { content:' ⚡'; }
@@ -663,6 +671,7 @@ document.addEventListener('click', async (e) => {
   if (acc === 'descartar' && !confirm('¿Descartar este PDF? El cliente lo tendría que volver a subir.')) return;
   try { await api('places/cola', { id, accion: acc }); await cargarFlex(); } catch (er) { alert('No se pudo: ' + er.message); }
 });
+const fxQrFaltan = (L) => { try { return L.filter(x => !QR_PAS[x.id]).length; } catch (_) { return L.length; } };
 const pendientesFlex = (prov) => FLEX.filter(x => x.prov === prov && x.estado !== 'ok');
 const enCentroFx = (x) => x.estado === 'ok' && !x.sal;
 const nroFx = (x) => '#' + String(x.nro || 0).padStart(4, '0');
@@ -685,12 +694,15 @@ function pintarFlex() {
         : '<button id="btnScan" style="background:#e65100">📄<b>Controlar PDF</b><small>lo que subieron los proveedores</small></button>') +
       '<button id="fxSuel" style="background:#1565c0">🔫<b>Escanear a mano</b><small>sueltos o envío manual</small></button>' +
       '<button id="fxPdf" style="background:#6d28d9">📤<b>Subir PDF</b><small>etiquetas Flex de un cliente</small></button></div>' +
+    '<div class="fxacc"><button data-fxa="qr">🔳 QR que llegaron' + (enC.length ? ' <i>' + (fxQrFaltan(enC) || '✓') + '</i>' : '') + '</button>' +
+      '<button data-fxa="ctas">💰 Cuenta cliente</button><button data-fxa="cad">🏍 Cuenta cadete</button></div>' +
     (VJ ? '<div style="text-align:center;margin-top:6px"><a href="#" class="vjCambiar" style="font-size:13px;color:var(--mal)">✕ Cambiar de proveedor / cliente</a></div>' : '') +
     (FLEX.some(x => !x.zona) ? '<button class="aviso" id="fxSinZ">⚠ ' + FLEX.filter(x => !x.zona).length + ' sin zona · tocá para asignar</button>' : '') +
     '<input type="search" id="recBusca" placeholder="🔍 #caso, comprador, envío o dirección" value="' + esc(recBusca) + '" style="margin-top:10px">';
   if ($('#fxSinZ')) $('#fxSinZ').onclick = verSinZona;
   $('#actYa').onclick = cargarFlex;
   $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta'); $('#fxPdf').onclick = elegirFlexPdf;
+  $('#recCab').querySelectorAll('[data-fxa]').forEach(x => x.onclick = () => { if (!clave() && !pedirClave()) return; AJ_ACC[x.dataset.fxa](); });
   $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
   $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
   // proveedores de lo que se está viendo
@@ -2131,7 +2143,7 @@ async function bajarNombres() { try { const j = await api('places/nombres'); if 
 /* ---- 🏍 RETIRA CADETE: elegís el cadete una vez y escaneás lo que se lleva; recién al confirmar se le suma a su cuenta ---- */
 function pedirCadete() {
   const act = CADETES.filter(c => c.activo !== false), box = $('#scZona');
-  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Ajustes (arriba) → 🛵 Servicios → 🏍 Cadetes.'); return; }
+  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Ajustes (arriba) → 🏍 Cadetes → Mis cadetes.'); return; }
   box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">🏍 ¿Qué cadete retira?</div>' +
     act.map(c => '<button data-pc="' + c.id + '" style="background:#1e293b;color:#fff;justify-content:center">🏍 ' + esc(c.nombre) + '</button>').join('') +
     '<button data-pc="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
@@ -2772,23 +2784,28 @@ async function verArchivos() {
 }
 
 /* ---------- ⚙ AJUSTES (todo en un solo lugar): clientes y precios · accesos · servicios · sistema ---------- */
+const AJ_TOP = [['ctas', '💰', 'Cuenta de un cliente'], ['cad', '🏍', 'Cuenta del cadete'], ['qr', '🔳', 'QR que llegaron']];
+// [id, icono, título, qué hace, palabras para el buscador]  ·  un botón puede estar en 2 grupos (se busca donde uno lo piensa)
 const AJ_GRUPOS = [
-  ['👥 Clientes y precios', 'Tarifas, precio de cada cliente, cuentas y pagos', [
-    ['cli', '👥', 'Clientes', 'Precio de cada uno (mayorista / minorista / propio) y alias'],
-    ['tar', '💲', 'Tarifas por zona', 'Costo del cadete, mayorista y minorista'],
-    ['ctas', '💰', 'Cuentas y pagos', 'Cuánto debe cada uno, registrar pago, enviar deuda por WhatsApp'],
-    ['banco', '🏦', 'Datos para transferir', 'Alias, titular, CBU/CVU: salen en el mensaje de deuda'],
-    ['gan', '📈', 'Ganancias', 'Por día y por zona']]],
-  ['🛵 Servicios', 'Cadetes, PDFs y controles', [
-    ['cads', '🏍', 'Cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno'],
-    ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés'],
-    ['arch', '📁', 'PDFs subidos (7 días)', 'Lo que subieron los clientes, Flex y Colecta'],
-    ['qr', '🔳', 'QR de los Flex que llegaron', 'Para escanearlos con la app Flex de ML: ▶ uno por uno o hoja con todos'],
-    ['pdf', '📄', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor'],
-    ['reps', '🗂', 'Reportes de controles', 'Los controles ya hechos']]],
-  ['⚙ Sistema', 'Clave de esta app y borrar datos', [
-    ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app'],
-    ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave']]]];
+  ['plata', '💰 Cuentas y plata', 'Lo que debe cada cliente, lo que le debés al cadete, ganancias', [
+    ['ctas', '💰', 'Cuenta de un cliente', 'Cuánto debe, registrar pago, mandarle la cuenta o la deuda por WhatsApp', 'deuda pago cobrar saldo whatsapp'],
+    ['cad', '🏍', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés', 'pagar repartidor moto'],
+    ['gan', '📈', 'Ganancias', 'Por día y por zona', 'ganancia plata'],
+    ['banco', '🏦', 'Datos para transferir', 'Alias, titular, CBU/CVU: salen en el mensaje de deuda', 'alias cbu cvu banco transferencia']]],
+  ['cads', '🏍 Cadetes', 'Alta, su app, precio de cada uno y su cuenta', [
+    ['cads', '👤', 'Mis cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno', 'repartidor moto alta clave precio'],
+    ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés', 'pagar repartidor']]],
+  ['clis', '👥 Clientes y precios', 'Precio de cada cliente y tarifas por zona', [
+    ['cli', '👥', 'Clientes', 'Precio de cada uno (mayorista / minorista / propio) y alias', 'cliente proveedor alias mayorista minorista'],
+    ['tar', '💲', 'Tarifas por zona', 'Costo del cadete, mayorista y minorista por cordón', 'precio tarifa cordon zona caba']]],
+  ['pdfs', '📄 PDFs y QR', 'QR de los Flex, subir PDF, lo que subieron, reportes', [
+    ['qr', '🔳', 'QR de los Flex que llegaron', 'Para escanearlos con la app Flex de ML: ▶ uno por uno o hoja con todos', 'qr app flex escanear'],
+    ['pdf', '📤', 'Subir PDF Flex', 'Cargar etiquetas de cualquier vendedor', 'pdf etiquetas subir'],
+    ['arch', '📁', 'PDFs subidos (7 días)', 'Lo que subieron los clientes, Flex y Colecta', 'pdf archivo descargar'],
+    ['reps', '🗂', 'Reportes de controles', 'Los controles ya hechos', 'control reporte']]],
+  ['sis', '⚙ Sistema', 'Clave de esta app y borrar datos', [
+    ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app', 'clave contraseña'],
+    ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave', 'borrar reset']]]];
 const AJ_ACC = { qr: () => verQrFlex(), banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
   arch: () => verArchivos(), pdf: () => elegirFlexPdf(), reps: () => verReportes(), reset: () => verReset(), miclave: () => { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); } };
 /* ---- 🔳 QR de los Flex que llegaron: el MISMO QR de la etiqueta de ML, para pasarlos por la app Flex sin abrir uno por uno ----
@@ -2911,7 +2928,7 @@ function qrHoja(L) {
     '<div class="no"><button onclick="print()">🖨 Imprimir</button></div>' + html + '</body></html>');
   w.document.close();
 }
-let AJ_ABIERTOS = new Set(ls.get('cen-aj-abiertos', ['acc']));
+let AJ_ABIERTOS = new Set(), AJ_BUSCA = '';      // siempre arranca todo cerrado
 /* ---------- accesos: proveedores / clientes con acceso a "Mis paquetes" ----------
    Cada proveedor entra a rafa0600.github.io/Proveedor con SU usuario y clave y ve solo lo suyo.
    Acá se crean, se les dan permisos y se les apaga el acceso. */
@@ -2939,14 +2956,40 @@ function pintarAjustes(m) {
   const c = m.querySelector('#ajc');
   const b = (id, ic, t, d) => '<button class="masb" data-aj="' + id + '"><span>' + ic + '</span><div><b>' + t + '</b><small>' + d + '</small></div></button>';
   const grupo = (k, tit, sub, html) => '<details class="grp" data-g="' + k + '"' + (AJ_ABIERTOS.has(k) ? ' open' : '') + '><summary>' + tit + ' <small>' + sub + '</small></summary>' + html + '</details>';
-  c.innerHTML = grupo('cp', AJ_GRUPOS[0][0], AJ_GRUPOS[0][1], AJ_GRUPOS[0][2].map(x => b(...x)).join('')) +
-    grupo('acc', '🔑 Accesos de clientes', AJ.cuentas.length + ' · usuario y clave para su app', accesosHtml()) +
-    grupo('srv', AJ_GRUPOS[1][0], AJ_GRUPOS[1][1], AJ_GRUPOS[1][2].map(x => b(...x)).join('')) +
-    grupo('av', '🔔 Avisos en este celular', ({ mios: 'solo lo que mando yo', todos: 'todos los PDF', no: 'ninguno' })[ls.get('cen-avisos', 'mios')], avisosHtml()) +
-    grupo('sis', AJ_GRUPOS[2][0], AJ_GRUPOS[2][1], AJ_GRUPOS[2][2].map(x => b(...x)).join(''));
-  c.querySelectorAll('details.grp').forEach(d => d.ontoggle = () => { d.open ? AJ_ABIERTOS.add(d.dataset.g) : AJ_ABIERTOS.delete(d.dataset.g); ls.set('cen-aj-abiertos', [...AJ_ABIERTOS]); });
+  const avTxt = ({ mios: 'solo lo que mando yo', todos: 'todos los PDF', no: 'ninguno' })[ls.get('cen-avisos', 'mios')];
+  c.innerHTML = '<div class="ajtop">' + AJ_TOP.map(([k, ic, t]) => '<button data-aj="' + k + '"><span>' + ic + '</span>' + t + '</button>').join('') + '</div>' +
+    '<input type="search" id="ajBusca" placeholder="🔍 Buscar: cadete, precio, QR, clave…" value="' + esc(AJ_BUSCA) + '" autocomplete="off">' +
+    '<div id="ajRes"></div><div id="ajGrupos">' +
+    AJ_GRUPOS.slice(0, 3).map(([k, t, d, xs]) => grupo(k, t, d, xs.map(x => b(...x)).join(''))).join('') +
+    grupo('acc', '🔑 Accesos de clientes a su app', AJ.cuentas.length + ' clientes · usuario y clave de «Mis paquetes»', accesosHtml()) +
+    grupo(...AJ_GRUPOS[3].slice(0, 3), AJ_GRUPOS[3][3].map(x => b(...x)).join('')) +
+    grupo('av', '🔔 Avisos en este celular', avTxt, avisosHtml()) +
+    grupo(...AJ_GRUPOS[4].slice(0, 3), AJ_GRUPOS[4][3].map(x => b(...x)).join('')) + '</div>';
+  c.querySelectorAll('details.grp').forEach(d => d.ontoggle = () => {
+    if (d.open) { AJ_ABIERTOS.add(d.dataset.g); c.querySelectorAll('details.grp[open]').forEach(o => { if (o !== d) o.open = false; }); setTimeout(() => d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30); }
+    else AJ_ABIERTOS.delete(d.dataset.g);
+  });
   c.querySelectorAll('[data-av]').forEach(x => x.onchange = () => { ls.set('cen-avisos', x.dataset.av); pintarAjustes(m); });
-  c.querySelectorAll('[data-aj]').forEach(x => x.onclick = () => { const k = x.dataset.aj; if (k !== 'miclave') m.remove(); AJ_ACC[k](); });
+  const atar = (raiz) => raiz.querySelectorAll('[data-aj]').forEach(x => x.onclick = () => { const k = x.dataset.aj; if (k !== 'miclave') m.remove(); AJ_BUSCA = ''; AJ_ACC[k](); });
+  atar(c);
+  // 🔍 buscador: una lista plana con lo que coincide (sin repetidos); con algo escrito se esconden los grupos
+  const sinAc = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const buscar = () => {
+    const q = sinAc(AJ_BUSCA).trim(), res = c.querySelector('#ajRes');
+    c.querySelector('#ajGrupos').hidden = !!q;
+    if (!q) { res.innerHTML = ''; return; }
+    const vistos = new Set(), L = [];
+    AJ_GRUPOS.forEach(g => g[3].forEach(x => { if (!vistos.has(x[0]) && q.split(/\s+/).every(w => sinAc(x.slice(2).join(' ') + ' ' + g[1]).includes(w))) { vistos.add(x[0]); L.push(x); } }));
+    const extra = [['acc', '🔑', 'Accesos de clientes a su app', 'Usuario y clave de «Mis paquetes», permisos', 'acceso usuario clave cliente app proveedor permiso'],
+      ['av', '🔔', 'Avisos en este celular', 'Qué carteles ves al abrir', 'aviso notificacion cartel']]
+      .filter(x => q.split(/\s+/).every(w => sinAc(x.slice(2).join(' ')).includes(w)));
+    res.innerHTML = (L.length || extra.length) ? L.map(x => b(...x)).join('') + extra.map(x => b(...x).replace('data-aj=', 'data-ajg=')).join('')
+      : '<div class="vacio" style="padding:14px">Nada con «' + esc(AJ_BUSCA) + '»</div>';
+    atar(res);
+    res.querySelectorAll('[data-ajg]').forEach(x => x.onclick = () => { AJ_BUSCA = ''; AJ_ABIERTOS = new Set([x.dataset.ajg]); pintarAjustes(m); });
+  };
+  c.querySelector('#ajBusca').oninput = (e) => { AJ_BUSCA = e.target.value; buscar(); };
+  buscar();
   pintarAccesos(m);
 }
 function avisosHtml() {
