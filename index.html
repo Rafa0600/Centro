@@ -1253,6 +1253,9 @@ function verTarifas() {
 }
 /* ---- 💰 CUENTAS: cuánto debe cada uno (por zona), pagos y cuenta corriente ---- */
 const nombreCli = (c) => c.alias || c.prov || (/^s\d/.test(c.cliente) ? '#' + c.cliente.slice(1) : c.cliente);
+// 🏷 nombre oficial: lo que ve el CLIENTE (foto de la cuenta, mensaje de deuda, su app). El alias queda para vos.
+const oficialDe = (c) => ((FLEX_CLI[c.cliente] || {}).oficial || '').trim();
+const nombreOf = (c) => oficialDe(c) || nombreCli(c);
 function verCuentas() {
   const L = FLEX_CU.slice().sort((a, b) => b.saldo - a.saldo);
   const deben = L.reduce((a, x) => a + Math.max(0, x.saldo), 0), gan = L.reduce((a, x) => a + x.ganancia, 0);
@@ -1272,7 +1275,7 @@ async function verCuenta(c) {
   let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now()); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const pn = PAGO_NUEVO && PAGO_NUEVO.cliente === c.cliente ? PAGO_NUEVO.monto : 0;
   const inp = 'display:block;width:100%;min-width:0;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
-  modal('<div style="font-size:20px;font-weight:800">' + esc(nombreCli(c)) + '</div>' +
+  modal('<div style="font-size:20px;font-weight:800">' + esc(nombreCli(c)) + '</div>' + (oficialDe(c) ? '<div class="mut">🏷 ' + esc(oficialDe(c)) + ' <small>(lo que ve el cliente)</small></div>' : '') +
     '<div style="margin:10px 0 6px;background:' + (m.saldo > 0 ? '#fef2f2' : '#f0fdf4') + ';border-radius:12px;padding:12px;text-align:center"><div class="mut">' + (m.saldo > 0 ? 'Debe' : m.saldo < 0 ? 'Tiene a favor' : 'Está al día') + '</div>' +
       '<b style="font-size:32px;color:' + (m.saldo > 0 ? 'var(--mal)' : 'var(--ok)') + '">' + plata(Math.abs(m.saldo)) + '</b>' +
       '<div class="mut">' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => c.zonas[z]).map(z => (ZN[z] || ZN[''])[0] + ' ' + c.zonas[z].n).join(' · ') + '</div></div>' +
@@ -1312,10 +1315,11 @@ function verClientes() {
   const L = ids.map(id => { const cu = FLEX_CU.find(x => x.cliente === id) || { cliente: id, prov: '' }; const cl = FLEX_CLI[id] || {};
     return { id, nombre: nombreCli(Object.assign({}, cu, { alias: cl.alias || cu.alias })), tarifa: cl.tarifa || cu.tarifa || 'min', alias: cl.alias || '', suelto: /^(s\d+$|@)/.test(id), cl }; })
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
-  modal('<div style="font-size:20px;font-weight:800">👥 Clientes Flex</div><div class="mut">Mayorista, Minorista o un precio propio para cada uno (no toca a los demás).</div>' +
+  modal('<div style="font-size:20px;font-weight:800">👥 Clientes Flex</div><div class="mut">Mayorista, Minorista o un precio propio para cada uno (no toca a los demás). <b>🏷 Nombre oficial</b>: lo que ve el cliente en su cuenta, la foto y el WhatsApp; el nombre de arriba es solo para vos.</div>' +
     '<div class="lista-m" style="max-height:60vh;margin-top:8px">' + (L.length ? L.map(x => '<div class="mov" style="align-items:center;flex-wrap:wrap"><div style="flex:1 1 140px;min-width:0">' +
       (x.suelto ? '<input data-cal="' + esc(x.id) + '" value="' + esc(x.alias) + '" placeholder="' + esc(x.nombre) + '" style="width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-weight:700">'
         : '<b>' + esc(x.nombre) + '</b>') + '</div>' +
+      '<input data-cof="' + esc(x.id) + '" value="' + esc(x.cl.oficial || '') + '" placeholder="🏷 Nombre oficial (lo ve el cliente)" style="flex:1 1 100%;order:9;min-width:0;box-sizing:border-box;padding:6px 8px;border:1px solid ' + (x.cl.oficial ? '#cbd5e1' : '#fbbf24') + ';border-radius:8px;font-size:14px">' +
       '<select data-ctar="' + esc(x.id) + '" style="flex:0 0 auto;padding:6px;border-radius:8px;font-weight:700">' + ['min', 'may', 'per'].map(k => '<option value="' + k + '"' + (x.tarifa === k ? ' selected' : '') + '>' + TARIFA[k] + '</option>').join('') + '</select>' + (x.tarifa === 'per' ? preciosInputs(x.id, x.cl) + '<button class="btn" data-cpg="' + esc(x.id) + '" style="margin-top:6px">💾 Guardar precios de ' + esc(x.nombre) + '</button>' : '') + '</div>').join('')
       : '<div class="vacio">Todavía no hay clientes.</div>') + '</div>' +
     '<div id="cliMsg" class="mut" style="min-height:18px;margin-top:6px"></div><button class="big sec" data-m="no">Cerrar</button>', () => cargarFlex());
@@ -1331,6 +1335,7 @@ function verClientes() {
     if (sl.value === 'per') { const pr = {}; ['caba', 'c1', 'c2', 'c3'].forEach(z => { pr[z] = precioCli(FLEX_CLI[id], z); }); FLEX_CLI[id] = Object.assign(FLEX_CLI[id] || {}, { tarifa: 'per', precios: pr }); await guardar({ accion: 'cliente', id, tarifa: 'per', precios: pr }); verClientes(); return; }
     FLEX_CLI[id] = Object.assign(FLEX_CLI[id] || {}, { tarifa: sl.value }); guardar({ accion: 'cliente', id: sl.dataset.ctar, tarifa: sl.value }); });
   document.querySelectorAll('[data-cal]').forEach(i => i.onchange = () => guardar({ accion: 'cliente', id: i.dataset.cal, alias: i.value.trim() }));
+  document.querySelectorAll('[data-cof]').forEach(i => i.onchange = () => { const v = i.value.trim(); FLEX_CLI[i.dataset.cof] = Object.assign(FLEX_CLI[i.dataset.cof] || {}, { oficial: v }); i.style.borderColor = v ? '#cbd5e1' : '#fbbf24'; guardar({ accion: 'cliente', id: i.dataset.cof, oficial: v }); });
 }
 
 // saldo con signo: lo que debe en negativo, a favor en positivo
@@ -1358,7 +1363,7 @@ function cuentaPng(c, m, pagoNuevo, dias) {
   g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#0d47a1'; g.fillRect(0, 0, W, 150);
   txt('Cuenta corriente · Envíos Flex', 60, 78, '800 50px system-ui', '#fff');
-  txt(nombreCli(c) + ' · ' + (dias === 7 ? 'última semana' : dias ? 'último mes' : 'todo') + ' · al ' + new Date().toLocaleDateString('es-AR'), 60, 125, '500 32px system-ui', '#dbeafe');
+  txt(nombreOf(c) + ' · ' + (dias === 7 ? 'última semana' : dias ? 'último mes' : 'todo') + ' · al ' + new Date().toLocaleDateString('es-AR'), 60, 125, '500 32px system-ui', '#dbeafe');
   const debe = m.saldo > 0;
   g.fillStyle = debe ? '#fee2e2' : '#dcfce7'; g.beginPath(); g.roundRect(40, 180, W - 80, 230, 28); g.fill();
   txt(debe ? 'Saldo a pagar' : m.saldo < 0 ? 'Saldo a favor' : 'Cuenta al día', W / 2, 245, '600 38px system-ui', debe ? '#991b1b' : '#166534', 'center');
@@ -1417,11 +1422,11 @@ async function enviarDeuda(c, volver) {
   modal('<div class="vacio">Calculando el saldo…</div>', () => {});
   let m; try { m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now()); }        // saldo real, al momento
   catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
-  const nombre = nombreCli(c), cl = FLEX_CLI[c.cliente] || {};
+  const nombre = nombreOf(c), cl = FLEX_CLI[c.cliente] || {};
   if (m.saldo <= 0) { modal('<div class="vacio">✓ ' + esc(nombre) + ' no debe nada ahora (' + (m.saldo < 0 ? 'tiene ' + plata(-m.saldo) + ' a favor' : 'está al día') + ').</div><button class="big sec" data-m="no">Cerrar</button>', () => volver && volver()); return; }
   const txt0 = textoDeuda(nombre, m.saldo, FLEX_BANCO);
   const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
-  modal('<div style="font-size:20px;font-weight:800">💬 Enviar deuda · ' + esc(nombre) + '</div>' +
+  modal('<div style="font-size:20px;font-weight:800">💬 Enviar deuda · ' + esc(nombreCli(c)) + '</div>' + (oficialDe(c) ? '<div class="mut">🏷 Le llega como <b>' + esc(oficialDe(c)) + '</b></div>' : '<div class="mut" style="color:#b45309">🏷 Sin nombre oficial: le llega como «' + esc(nombreCli(c)) + '». Ponéselo en ⚙ → Clientes.</div>') +
     '<div style="margin:8px 0;background:#fef2f2;border-radius:12px;padding:10px;text-align:center"><span class="mut">Saldo pendiente</span><br><b style="font-size:28px;color:var(--mal)">' + plata(m.saldo) + '</b></div>' +
     '<label class="mut" style="font-weight:700">WhatsApp del cliente</label><input id="deTel" inputmode="tel" placeholder="ej. 11 5555-1234" value="' + esc(cl.tel || '') + '" style="' + inp + '">' +
     '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
@@ -1494,8 +1499,8 @@ function verBanco(despues) {
 async function mandarCuenta(c, pagoNuevo, dias) {
   try {
     const m = await api('places/flex?cc=' + encodeURIComponent(c.cliente) + '&_=' + Date.now());       // siempre lo último (con el pago recién registrado)
-    const file = new File([await cuentaPng(c, m, pagoNuevo, dias)], 'Cuenta ' + nombreCli(c) + '.png', { type: 'image/png' });
-    const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? (FLEX_BANCO.alias ? (pagoNuevo ? '\n\n' : '') + textoDeuda(nombreCli(c), m.saldo, FLEX_BANCO) : 'Saldo a pagar: ' + plata(m.saldo)) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
+    const file = new File([await cuentaPng(c, m, pagoNuevo, dias)], 'Cuenta ' + nombreOf(c) + '.png', { type: 'image/png' });
+    const txt = (pagoNuevo ? '✓ Recibimos tu pago de ' + plata(pagoNuevo) + '. ' : '') + (m.saldo > 0 ? (FLEX_BANCO.alias ? (pagoNuevo ? '\n\n' : '') + textoDeuda(nombreOf(c), m.saldo, FLEX_BANCO) : 'Saldo a pagar: ' + plata(m.saldo)) : m.saldo < 0 ? 'Saldo a favor: ' + plata(-m.saldo) : 'Tu cuenta está al día ✓');
     try { await navigator.clipboard.writeText(txt); } catch (_) {}                  // queda copiado para pegarlo aparte
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: txt }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
