@@ -144,6 +144,7 @@
   #scZona button { border:0; border-radius:12px; padding:11px 14px; font:700 16px system-ui,sans-serif; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
   #scZona button small { font-size:13px; opacity:.85; }
   #scZona button.zsec { background:#1f2937; color:#e5e7eb; font-size:14px; justify-content:center; padding:9px; }
+  #scZona button.zesc { background:#fff; color:#1e3a8a; border:2px dashed #93c5fd; justify-content:center; font-size:16px; padding:13px; }
   #scZona input, #scZona textarea { padding:11px 12px; border:0; border-radius:12px; font:600 16px system-ui; color:#0f172a; width:100%; box-sizing:border-box; }
   #scZona textarea { min-height:70px; resize:vertical; font-weight:500; }
   #scZona .zlab { font:700 12px system-ui; opacity:.7; text-transform:uppercase; letter-spacing:.04em; margin-top:4px; }
@@ -1646,12 +1647,22 @@ function pedirCliente() {
 // localidad/barrio escrito → cordón, con la misma tabla de cordones que usa el servidor para los PDF
 const lindaLoc = (n) => n.replace(/\b\p{L}/gu, c => c.toUpperCase());
 function buscarLoc(q) {
-  q = sinAcento(q).replace(/\s+/g, ' ').trim(); if (q.length < 2) return [];
-  const K = Object.keys(FLEX_LOCS || {});
-  const emp = K.filter(k => k.startsWith(q)), pal = K.filter(k => !k.startsWith(q) && k.split(' ').some(w => w.startsWith(q))), con = K.filter(k => !emp.includes(k) && !pal.includes(k) && k.includes(q));
+  q = sinAcento(q).replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim(); if (q.length < 2) return [];
+  const K = Object.keys(FLEX_LOCS || {}).filter(k => ZN[FLEX_LOCS[k]]), ws = q.split(' ').filter(w => w.length > 1 || q.length < 3);
+  const pals = (k) => k.replace(/\./g, ' ').split(/\s+/).filter(Boolean);
+  const pun = (k) => {
+    if (k.startsWith(q)) return 1000 - k.length;                                   // empieza igual
+    const P = pals(k);
+    if (ws.every(w => P.some(p => p.startsWith(w)))) return 800 - k.length;      // todas las palabras ("ing masch")
+    if (k.includes(q)) return 600 - k.length;
+    const n = ws.filter(w => w.length > 2 && P.some(p => p.startsWith(w) || (p.length > 4 && w.startsWith(p.slice(0, 4))))).length;
+    return n ? 100 * n - k.length : 0;                                              // alguna palabra ("ingeniero mas suelto")
+  };
   const vis = new Set();
-  return emp.sort((a, b) => a.length - b.length).concat(pal, con).filter(k => { const z = FLEX_LOCS[k]; const key = k.replace(/\./g, ''); if (vis.has(key)) return false; vis.add(key); return !!ZN[z]; })
-    .slice(0, 6).map(k => ({ n: lindaLoc(k), z: FLEX_LOCS[k] }));
+  const R = K.map(k => [k, pun(k)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), fuerte = R.length && R[0][1] >= 500;
+  return R.filter(x => !fuerte || x[1] >= 500)                                    // si hay coincidencia buena, no mezclar las "parecidas"
+    .filter(([k]) => { const key = k.replace(/\.\s*/g, ' ').replace(/\bing /, 'ingeniero ').replace(/\bpte /, 'presidente ').replace(/\bgral /, 'general ').trim(); if (vis.has(key)) return false; vis.add(key); return true; })
+    .slice(0, 8).map(([k]) => ({ n: lindaLoc(k), z: FLEX_LOCS[k] }));
 }
 // ✍ ENVÍO MANUAL (sin QR): cambio de producto, entrega de mercadería, retiro en una dirección…
 function pedirDetalle() {
@@ -1703,10 +1714,11 @@ function pedirZona(id, info) {
     const box = $('#scZona'), col = { caba: '#16a34a', c1: '#ea580c', c2: '#0284c7', c3: '#65a30d' };
     const pz = (z) => plata(precioFx({ zona: z, cliente: SC.altaCli || '', venta: null }));
     box.innerHTML = '<div class="zc"><div class="zt"><span style="font:800 18px ui-monospace,monospace">' + numLindo(id) + '</span><br><span style="font-weight:600;font-size:14px">' + info + '</span></div>' +
-      '<div class="zlab">📍 Por localidad o barrio</div>' +
-      '<input id="zLoc" placeholder="Ej. Caseros, San Isidro, Balvanera…" autocomplete="off" spellcheck="false"><div id="zLocSug"></div>' +
-      '<div class="zlab">o elegí el cordón (tecla 1-4)</div>' +
+      '<div class="zlab">Elegí el cordón</div>' +
       ['caba', 'c1', 'c2', 'c3'].map((z, i) => '<button data-z="' + z + '" style="background:' + col[z] + ';color:#fff;' + (z === ZONA_ULT ? 'box-shadow:0 0 0 3px #fff inset;' : '') + '"><span>' + (i + 1) + ' · ' + ZN[z][0] + '</span><small>' + pz(z) + '</small></button>').join('') +
+      '<button id="zEsc" class="zesc">✍ No sé el cordón · escribir la localidad</button>' +
+      '<div id="zLocBox" hidden><div class="zlab">✍ Localidad o barrio <span style="font-weight:600;text-transform:none">· sale de la lista de cordones</span></div>' +
+      '<input id="zLoc" placeholder="Ej. Caseros, Avellaneda, Maschwitz…" autocomplete="off" spellcheck="false"><div id="zLocSug"></div></div>' +
       '<div style="display:flex;gap:6px">' + (SC.manual ? '' : '<button data-z="__cli" class="zsec" style="flex:1">👤 Cambiar cliente</button>') + '<button data-z="" class="zsec" style="flex:1">Cancelar</button></div></div>';
     box.style.display = 'flex';
     let locElegida = '';
@@ -1715,12 +1727,14 @@ function pedirZona(id, info) {
     const pintaSug = () => { const L = sugs(); $('#zLocSug').innerHTML = $('#zLoc').value.trim() ? (L.length ? L.map(l => '<button data-z="' + l.z + '" data-loc="' + esc(l.n) + '"><span>' + esc(l.n) + '</span><span>' + znChip(l.z) + ' <small>' + pz(l.z) + '</small></span></button>').join('')
       : '<div style="font-size:13px;opacity:.75;padding:2px 4px">No la tengo en la lista de cordones: elegí el cordón abajo.</div>') : ''; };
     $('#zLoc').oninput = pintaSug;
+    const abrirEsc = () => { $('#zEsc').hidden = true; $('#zLocBox').hidden = false; $('#zLoc').focus(); };
+    $('#zEsc').onclick = (e) => { e.stopPropagation(); abrirEsc(); };
     const tecla = (e) => {
       if (e.target.id === 'zLoc') {
         if (e.key === 'Enter') { const L = sugs(); e.preventDefault(); e.stopPropagation(); if (L.length) { locElegida = L[0].n; fin(L[0].z); } return; }
         if (e.key !== 'Escape') return;
       }
-      if (e.key.length === 1 && /[a-záéíóúñü]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { $('#zLoc').focus(); return; }   // empezaste a escribir: va a la localidad
+      if (e.key.length === 1 && /[a-záéíóúñü]/i.test(e.key) && !e.ctrlKey && !e.metaKey) { if ($('#zLocBox').hidden) abrirEsc(); else $('#zLoc').focus(); return; }   // empezaste a escribir: va a la localidad
       const z = { '1': 'caba', '2': 'c1', '3': 'c2', '4': 'c3', 'Escape': '' }[e.key]; if (z === undefined) return; e.preventDefault(); e.stopPropagation(); fin(z); };
     document.addEventListener('keydown', tecla, true);
     box.onclick = (e) => {
