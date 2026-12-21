@@ -1608,11 +1608,15 @@ function aliasGuardar(a) {
 }
 // a quién se le cobra: clientes con cuenta + sueltos ya usados
 function clientesSug() {
-  const out = [], vis = new Set();
-  const add = (id, n) => { n = String(n || '').trim(); const k = sinAcento(n); if (n && !vis.has(k)) { vis.add(k); out.push({ id, nombre: n }); } };
-  FLEX_CU.forEach(c => add(/^(s\d+$|@)/.test(c.cliente) ? '' : c.cliente, nombreCli(c)));
-  aliasHist().forEach(a => add('', a));
-  return out;
+  // n = cuántos trajo (total) · ult = último que trajo; ordenado de los que más traen a los que menos
+  const out = [], vis = {}, ultFx = {};
+  FLEX.forEach(x => { const k = x.cliente || ''; if (x.t && (!ultFx[k] || x.t > ultFx[k])) ultFx[k] = x.t; const kp = '~' + sinAcento(x.prov || ''); if (x.t && (!ultFx[kp] || x.t > ultFx[kp])) ultFx[kp] = x.t; });
+  const add = (id, n, cant, ult) => { n = String(n || '').trim(); const k = sinAcento(n); if (!n) return;
+    if (vis[k]) { vis[k].n += cant; vis[k].ult = Math.max(vis[k].ult, ult); if (id && !vis[k].id) vis[k].id = id; return; }
+    out.push(vis[k] = { id, nombre: n, n: cant, ult }); };
+  FLEX_CU.forEach(c => add(/^(s\d+$|@)/.test(c.cliente) ? '' : c.cliente, nombreCli(c), Object.values(c.zonas || {}).reduce((t, z) => t + (z.n || 0), 0), Math.max(c.ult || 0, ultFx[c.cliente] || 0)));
+  aliasHist().forEach(a => add('', a, 0, ultFx['~' + sinAcento(a)] || 0));
+  return out.sort((a, b) => b.n - a.n || b.ult - a.ult);
 }
 function pedirCliente() {
   return new Promise(res => {
@@ -1623,8 +1627,15 @@ function pedirCliente() {
     box.style.display = 'flex';
     const sug = () => {
       const q = sinAcento($('#zCli').value.trim());
-      const L = q ? S.filter(a => sinAcento(a.nombre).startsWith(q)).concat(S.filter(a => !sinAcento(a.nombre).startsWith(q) && sinAcento(a.nombre).includes(q))) : S;
-      $('#zSug').innerHTML = L.filter(a => sinAcento(a.nombre) !== q).slice(0, 8).map(a => '<span data-cs="' + esc(a.nombre) + '">' + (a.id ? '🏪 ' : '') + esc(a.nombre) + '</span>').join('');
+      const lim = Date.now() - 10 * 864e5, act = S.filter(a => a.ult >= lim), viejos = S.filter(a => a.ult < lim);
+      const chip = (a) => '<span data-cs="' + esc(a.nombre) + '"' + (a.ult < lim ? ' style="opacity:.75"' : '') + '>' + (a.id ? '🏪 ' : '') + esc(a.nombre) + (a.n ? ' <small style="opacity:.6">' + a.n + '</small>' : '') + '</span>';
+      if (q) {                                    // escribiendo: busca en TODOS (también los que no traen hace rato)
+        const L = S.filter(a => sinAcento(a.nombre).startsWith(q)).concat(S.filter(a => !sinAcento(a.nombre).startsWith(q) && sinAcento(a.nombre).includes(q)));
+        $('#zSug').innerHTML = L.filter(a => sinAcento(a.nombre) !== q).slice(0, 10).map(chip).join(''); return;
+      }
+      $('#zSug').innerHTML = (act.length ? act.map(chip).join('') : '<div style="font-size:13px;opacity:.7">Nadie trajo en los últimos 10 días.</div>') +
+        (viejos.length ? (verMas ? '<div class="zlab" style="margin-top:8px;width:100%;text-align:center">Hace más de 10 días que no traen</div>' + viejos.map(chip).join('') + '<span data-vm="0" style="background:#334155;color:#f1f5f9;border:1px dashed #94a3b8">▴ Ver menos</span>'
+          : '<span data-vm="1" style="background:#334155;color:#f1f5f9;border:1px dashed #94a3b8">＋ Ver más (' + viejos.length + ')</span>') : '');
     };
     const fin = (ok) => {
       if (ok) {
@@ -1638,9 +1649,11 @@ function pedirCliente() {
       if (ok && !SC.manual) scMostrar('', '👤 <b>' + esc(SC.cli.nombre) + '</b><br>Escaneá los paquetes: te pregunto la zona de cada uno.');
       res(ok ? SC.cli : null);
     };
+    let verMas = false;
     $('#zCli').oninput = sug; $('#zCli').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); fin(true); } }; sug();
     box.onclick = (e) => {
       const a = e.target.closest('[data-cs]'); if (a) { $('#zCli').value = a.dataset.cs; fin(true); return; }
+      const vm = e.target.closest('[data-vm]'); if (vm) { verMas = vm.dataset.vm === '1'; sug(); return; }
       if (e.target.closest('#zCliOk')) fin(true); else if (e.target.closest('#zCliNo')) fin(false);
     };
     setTimeout(() => $('#zCli').focus(), 60);
