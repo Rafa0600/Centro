@@ -1174,6 +1174,46 @@ async function verGanancias() {
 }
 /* ---- 📦 CONFIRMAR paquetes de CABA que te dio un cadete: una sola vez, después no se cambia ---- */
 const precioCadZ = (c, z) => (c && c.precios && +c.precios[z] > 0) ? +c.precios[z] : (((FLEX_T || {})[z] || {}).costo || FLEX_P[z] || 0);
+/* ---- 📦 historial de paquetes de CABA que te dan los cadetes (fijo: no se cambia) ---- */
+let HENT_CAD = '';
+async function verHistEnt() {
+  const cab = '<div class="fhead"><button data-m="no">← Volver</button><b>📦 Paquetes de CABA</b></div>';
+  modal(cab + '<div class="vacio">Cargando…</div>', () => {}, true);
+  let L; try { L = (await api('places/flex?cadent=todo')).lista || []; } catch (e) { modal(cab + '<div class="vacio">No se pudo cargar: ' + esc(e.message) + '</div>', () => {}, true); return; }
+  const pinta = () => {
+    const quien = [...new Set(L.flatMap(e => [e.cad, e.lleva]).filter(Boolean))];
+    const F = L.filter(e => !HENT_CAD || e.cad === HENT_CAD || e.lleva === HENT_CAD);
+    const ok = F.filter(e => e.conf != null), pend = F.filter(e => e.conf == null);
+    const tot = ok.reduce((a, e) => ({ n: a.n + e.conf, v: a.v + e.conf * (e.precio || 0), c: a.c + e.conf * (e.costo || 0) }), { n: 0, v: 0, c: 0 });
+    const fch = (t) => { const d = new Date(t); return d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
+    const mes = (t) => { const x = new Date(t).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }); return x[0].toUpperCase() + x.slice(1); };
+    let html = cab + '<div class="mut">Lo que cada cadete dijo que te dio y lo que confirmaste. Queda fijo: no se puede cambiar.</div>' +
+      '<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' + [['', 'Todos']].concat(quien.map(c => [c, cadNom(c)])).map(([k, t]) =>
+        '<button class="chip' + (HENT_CAD === k ? ' on' : '') + '" data-hc="' + k + '" style="padding:6px 12px;border-radius:99px;border:2px solid #cbd5e1;background:' + (HENT_CAD === k ? '#1e293b;color:#fff' : '#fff') + ';font:700 14px system-ui">' + esc(t) + '</button>').join('') + '</div>' +
+      '<div class="kpis gk"><div class="kpi"><b>' + tot.n + '</b><span>paquetes</span></div><div class="kpi"><b>' + plata(tot.v) + '</b><span>les descontaste</span></div><div class="kpi"><b class="gan">' + plata(tot.v - tot.c) + '</b><span>ganaste</span></div></div>';
+    if (pend.length) html += '<div class="sub" style="margin-top:14px">⏳ Falta confirmar</div>' + pend.map(e =>
+      '<div style="display:flex;align-items:center;gap:8px;padding:10px;border:2px solid #86efac;background:#f0fdf4;border-radius:12px;margin-top:6px"><div style="flex:1"><b>' + esc(cadNom(e.cad)) + '</b> dice que te dio <b>' + e.decl + '</b><div class="mut">' + fch(e.t) + '</div></div><button class="btn" data-hconf="' + e.n + '">Confirmar</button></div>').join('');
+    if (!ok.length) html += '<div class="vacio">Todavía no hay paquetes confirmados.</div>';
+    let mAnt = '';
+    ok.forEach(e => {
+      const m = mes(e.tconf || e.t);
+      if (m !== mAnt) {
+        const dm = ok.filter(x => mes(x.tconf || x.t) === m), n = dm.reduce((a, x) => a + x.conf, 0), g = dm.reduce((a, x) => a + x.conf * ((x.precio || 0) - (x.costo || 0)), 0);
+        html += '<div class="sub" style="margin-top:14px;text-transform:none">' + m + ' · ' + n + ' paquetes · <span class="gan">+' + plata(g) + '</span></div>'; mAnt = m;
+      }
+      const dif = e.conf !== e.decl ? ' <span style="color:#b45309">(dijo ' + e.decl + ')</span>' : '';
+      html += '<div style="padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:12px;margin-top:6px">' +
+        '<div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">' + esc(cadNom(e.cad)) + ' → ' + e.conf + ' paq.' + dif + '</b><b class="gan">+' + plata(e.conf * ((e.precio || 0) - (e.costo || 0))) + '</b></div>' +
+        '<div class="mut">' + fch(e.tconf || e.t) + ' · ' + (e.lleva ? 'los repartió <b>' + esc(cadNom(e.lleva)) + '</b>' : 'nadie / aparte') + '</div>' +
+        '<div class="mut" style="font-size:13px">−' + plata(e.conf * (e.precio || 0)) + ' a ' + esc(cadNom(e.cad)) + (e.lleva ? ' · +' + plata(e.conf * (e.costo || 0)) + ' a ' + esc(cadNom(e.lleva)) : '') + '</div></div>';
+    });
+    html += '<button class="big sec" data-m="no" style="margin-top:14px">← Volver</button>';
+    modal(html, () => {}, true);
+    document.querySelectorAll('[data-hc]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); HENT_CAD = b.dataset.hc; pinta(); });
+    document.querySelectorAll('[data-hconf]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); const n = +b.dataset.hconf; if (!CADENT.some(x => x.n === n)) CADENT.push(L.find(x => x.n === n)); confirmarEnt(n, verHistEnt); });
+  };
+  pinta();
+}
 function confirmarEnt(n, volver) {
   const e = CADENT.find(x => x.n === n); if (!e || e.conf != null) return;
   if (!clave() && !pedirClave()) return;
@@ -2958,10 +2998,12 @@ const AJ_GRUPOS = [
     ['ctas', '💰', 'Cuenta de un cliente', 'Cuánto debe, registrar pago, mandarle la cuenta o la deuda por WhatsApp', 'deuda pago cobrar saldo whatsapp'],
     ['cad', '🏍', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés', 'pagar repartidor moto'],
     ['gan', '📈', 'Ganancias', 'Por día y por zona', 'ganancia plata'],
+    ['cent', '📦', 'Paquetes de CABA entre cadetes', 'Historial: cuántos te dio cada uno por día, quién los repartió y cuánto ganaste', 'historial pase mano caba cadete entrega'],
     ['banco', '🏦', 'Datos para transferir', 'Alias, titular, CBU/CVU: salen en el mensaje de deuda', 'alias cbu cvu banco transferencia']]],
   ['cads', '🏍 Cadetes', 'Alta, su app, precio de cada uno y su cuenta', [
     ['cads', '👤', 'Mis cadetes', 'Alta, usuario y clave de su app, precio por zona de cada uno', 'repartidor moto alta clave precio'],
-    ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés', 'pagar repartidor']]],
+    ['cad', '🧾', 'Cuenta del cadete', 'Hoja para pasarle y cuánto le debés', 'pagar repartidor'],
+    ['cent', '📦', 'Paquetes de CABA entre cadetes', 'Historial de lo que te dieron y quién los repartió', 'historial pase mano caba']]],
   ['clis', '👥 Clientes y precios', 'Precio de cada cliente y tarifas por zona', [
     ['cli', '👥', 'Clientes', 'Precio de cada uno (mayorista / minorista / propio) y alias', 'cliente proveedor alias mayorista minorista'],
     ['tar', '💲', 'Tarifas por zona', 'Costo del cadete, mayorista y minorista por cordón', 'precio tarifa cordon zona caba']]],
@@ -2973,7 +3015,7 @@ const AJ_GRUPOS = [
   ['sis', '⚙ Sistema', 'Clave de esta app y borrar datos', [
     ['miclave', '🔑', 'Cambiar la clave del Centro', 'La que pide esta app', 'clave contraseña'],
     ['reset', '🗑', 'Borrar todo Flex (reset)', 'Empezar Flex de cero · pide la clave', 'borrar reset']]]];
-const AJ_ACC = { qr: () => verQrFlex(), banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cads: () => verCadetes(), cad: () => verCadete(),
+const AJ_ACC = { qr: () => verQrFlex(), banco: () => verBanco(), cli: () => verClientes(), tar: () => verTarifas(), ctas: () => verCuentas(), gan: () => verGanancias(), cent: () => verHistEnt(), cads: () => verCadetes(), cad: () => verCadete(),
   arch: () => verArchivos(), pdf: () => elegirFlexPdf(), reps: () => verReportes(), reset: () => verReset(), miclave: () => { if (pedirClave('Cambiar la clave del Centro:')) refrescar(); } };
 /* ---- 🔳 QR de los Flex que llegaron: el MISMO QR de la etiqueta de ML, para pasarlos por la app Flex sin abrir uno por uno ----
    QR de la etiqueta Flex = {"id":"<envío>","sender_id":<vendedor>,"hash_code":null,"security_digit":null} */
