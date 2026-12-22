@@ -821,8 +821,8 @@ function pintarFlexLista() {
 function lineaTiempo(x) {
   const f = (t) => diaTxt(t) + ' ' + hhmm(t);
   const p = [];
-  p.push('<div>' + (x.pdf === 'escaneado' ? '🔫 Escaneado a mano' : x.pdf === 'manual' ? '✍ Cargado a mano (sin QR)' : '📄 Subido en PDF') + '<small>' + (x.t ? f(x.t) : '') + '</small></div>');
-  if (x.pdf !== 'escaneado' && x.pdf !== 'manual') p.push(x.estado === 'ok' ? '<div>✓ Llegó al centro<small>' + (x.tc ? f(x.tc) : '') + '</small></div>'
+  p.push('<div>' + (/^cadent/.test(x.pdf || '') ? '🏍 Lo trajo un cadete' + (x.pdf === 'cadent-num' ? ' (sin escanear)' : '') : x.pdf === 'escaneado' ? '🔫 Escaneado a mano' : x.pdf === 'manual' ? '✍ Cargado a mano (sin QR)' : '📄 Subido en PDF') + '<small>' + (x.t ? f(x.t) : '') + '</small></div>');
+  if (x.pdf !== 'escaneado' && x.pdf !== 'manual' && !/^cadent/.test(x.pdf || '')) p.push(x.estado === 'ok' ? '<div>✓ Llegó al centro<small>' + (x.tc ? f(x.tc) : '') + '</small></div>'
     : x.estado === 'falta' ? '<div class="mal">✕ No llegó en el control<small>' + (x.tc ? f(x.tc) : '') + '</small></div>' : '<div class="no">Llega al centro</div>');
   p.push(x.sal ? '<div>🚚 Salió con el cadete<small>' + f(x.sal) + '</small></div>' : '<div class="no">Sale con el cadete</div>');
   return '<div class="tl">' + p.join('') + '</div>';
@@ -1221,22 +1221,47 @@ async function verHistEnt() {
 function confirmarEnt(n, volver) {
   const e = CADENT.find(x => x.n === n); if (!e || e.conf != null) return;
   if (!clave() && !pedirClave()) return;
-  const quien = CADETES.find(c => c.id === e.cad) || {};
-  modal('<div style="font-size:20px;font-weight:800">📦 Paquetes de ' + esc(quien.nombre || 'cadete') + '</div>' +
-    '<div class="mut">Anotó que te dio <b>' + e.decl + '</b> · ' + diaTxt(e.t) + ' ' + hhmm(e.t) + (e.nota ? ' · ' + esc(e.nota) : '') + '</div>' +
-    '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:10px;font-size:15px;line-height:1.5">Escaneá con la pistola (o la cámara) los paquetes que te dio: entran al centro <b>uno por uno</b>, con su cordón. ' +
-    'Después elegís si quedan en el centro o se los lleva un cadete.</div>' +
-    (+quien.precioEnt ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.</div>') +
-    '<button class="big ok" id="ceScan" style="margin-top:10px">📷 Escanear los ' + e.decl + ' paquetes</button>' +
-    '<button class="big sec" id="ceCero" style="margin-top:8px;font-size:15px">No me dio ninguno</button>' +
-    '<button class="big sec" data-m="no" style="margin-top:8px">Ahora no</button>', () => volver && volver());
-  $('#ceScan').onclick = (ev) => { ev.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false; abrirScan('ent', e); };
-  $('#ceCero').onclick = async (ev) => {
-    ev.stopPropagation();
-    if (!confirm('¿Confirmar que ' + (quien.nombre || 'el cadete') + ' NO te dio ningún paquete (dijo ' + e.decl + ')?\n\nNo se puede cambiar después.')) return;
-    try { await api('places/flex', { accion: 'cadEnt', n: e.n, conf: 0, lleva: '' }); e.conf = 0; $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); if (volver) volver(); }
-    catch (er) { alert('No se pudo: ' + er.message); }
+  const quien = CADETES.find(c => c.id === e.cad) || {}, otros = CADETES.filter(c => c.id !== e.cad && c.activo !== false), pr = +quien.precioEnt || 0;
+  const N = { caba: e.decl, c1: 0, c2: 0, c3: 0 }, NZ = { caba: 'CABA', c1: '1er cordón', c2: '2do cordón', c3: '3er cordón' };
+  let lleva = '', mas = false;
+  const cerrar = () => { $('#modal').style.display = 'none'; modalAbierto = false; };
+  const pinta = () => {
+    const k = ENT_Z.reduce((a, z) => a + N[z], 0), cl = CADETES.find(c => c.id === lleva), co = cl ? ENT_Z.reduce((a, z) => a + N[z] * precioCadZ(cl, z), 0) : 0;
+    const fila = (z) => '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:0 0 92px">' + znChip(z) + '</span><button class="btn" data-enm="' + z + '" style="font-size:24px;flex:0 0 50px">−</button>' +
+      '<input data-eni="' + z + '" type="number" inputmode="numeric" value="' + N[z] + '" style="flex:1;min-width:0;width:0;box-sizing:border-box;text-align:center;font:800 24px system-ui;padding:8px;border:2px solid #cbd5e1;border-radius:12px"><button class="btn" data-enp="' + z + '" style="font-size:24px;flex:0 0 50px">+</button></div>';
+    modal('<div style="font-size:20px;font-weight:800">📦 Paquetes de ' + esc(quien.nombre || 'cadete') + '</div>' +
+      '<div class="mut">Anotó que te dio <b>' + e.decl + '</b> · ' + diaTxt(e.t) + ' ' + hhmm(e.t) + (e.nota ? ' · ' + esc(e.nota) : '') + '</div>' +
+      '<div class="sub" style="margin-top:12px">¿Cuántos recibiste?</div>' + (mas ? ENT_Z : ['caba']).map(fila).join('') +
+      (mas ? '' : '<button class="btn" id="ceMas" style="margin-top:6px;font-size:13px">＋ Hay de otro cordón</button>') +
+      (k !== e.decl ? '<div style="margin-top:6px;color:var(--mal);font-weight:700;text-align:center">⚠ Él dijo ' + e.decl + ': le va a figurar que recibiste ' + k + '</div>' : '') +
+      '<div class="sub" style="margin-top:12px">¿Qué hacés con ellos?</div><div>' +
+      '<button class="btn" data-cel="" style="margin:3px;' + (!lleva ? 'background:#0d47a1;color:#fff' : '') + '">🏬 Quedan en el centro</button>' +
+      otros.map(c => '<button class="btn" data-cel="' + c.id + '" style="margin:3px;' + (lleva === c.id ? 'background:#0d47a1;color:#fff' : '') + '">🏍 Se los lleva ' + esc(c.nombre) + '</button>').join('') + '</div>' +
+      '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:10px;font-size:15px;line-height:1.6">🔻 A <b>' + esc(quien.nombre || '') + '</b> se le descuenta ' + k + ' × ' + plata(pr) + ' = <b>' + plata(k * pr) + '</b>' +
+        (cl ? '<br>➕ A <b>' + esc(cl.nombre) + '</b> se le suma <b>' + plata(co) + '</b><br>📈 Ganás <b>' + ganTxt(k * pr - co) + '</b>' : '<br>🏬 Quedan en el centro para <b>🏍 Retira cadete</b>.') + '</div>' +
+      (pr ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.</div>') +
+      '<button class="big ok" id="ceOk" style="margin-top:10px">✅ Confirmar: recibí ' + k + '</button>' +
+      '<div class="mut" style="margin-top:6px;text-align:center">Una vez confirmado <b>no se puede cambiar ni borrar</b>.</div>' +
+      '<button class="big sec" id="ceScan" style="margin-top:8px;font-size:15px">📷 Prefiero escanearlos</button>' +
+      '<button class="big sec" data-m="no" style="margin-top:8px;font-size:15px">Ahora no</button>', () => volver && volver());
+    const pon = (z, v) => { N[z] = Math.min(500, Math.max(0, Math.round(+v || 0))); pinta(); };
+    if ($('#ceMas')) $('#ceMas').onclick = (ev) => { ev.stopPropagation(); mas = true; pinta(); };
+    document.querySelectorAll('[data-enm]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); pon(b.dataset.enm, N[b.dataset.enm] - 1); });
+    document.querySelectorAll('[data-enp]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); pon(b.dataset.enp, N[b.dataset.enp] + 1); });
+    document.querySelectorAll('[data-eni]').forEach(b => b.onchange = () => pon(b.dataset.eni, b.value));
+    document.querySelectorAll('[data-cel]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); lleva = b.dataset.cel; pinta(); });
+    $('#ceScan').onclick = (ev) => { ev.stopPropagation(); cerrar(); abrirScan('ent', e); };
+    $('#ceOk').onclick = async (ev) => {
+      ev.stopPropagation(); if (k && !pr && !confirm('No tiene precio por paquete: se le descuenta $0. ¿Seguir?')) return;
+      if (k !== e.decl && !confirm('Él dijo ' + e.decl + ' y vas a confirmar ' + k + '. ¿Está bien?\n\nNo se puede cambiar después.')) return;
+      $('#ceOk').disabled = true; $('#ceOk').textContent = 'Guardando…';
+      try {
+        const r = await api('places/flex', k ? { accion: 'cadEntScan', n: e.n, cant: N, lleva } : { accion: 'cadEnt', n: e.n, conf: 0, lleva: '' });
+        e.conf = r.conf; cerrar(); await cargarFlex(); if (volver) volver();
+      } catch (er) { alert('No se pudo: ' + er.message); $('#ceOk').disabled = false; $('#ceOk').textContent = '✅ Confirmar: recibí ' + k; }
+    };
   };
+  pinta();
 }
 /* ---- 📦 RECIBIR ESCANEANDO lo que te trae un cadete: cada paquete entra al centro con su cordón ---- */
 const ENT_Z = ['caba', 'c1', 'c2', 'c3'];
@@ -2163,7 +2188,7 @@ async function abrirScan(modoScan, entE) {
   // Flex o Colecta: si hay un control a medias sigue ese; si no, lo elegido arriba (Colecta | Flex)
   SC.flex = VJ ? VJ.tipo === 'flex' : RMODO === 'flex';
   SC.alta = modoScan === 'alta'; if (SC.alta) SC.flex = true;
-  SC.ret = modoScan === 'retiro'; if (SC.ret) { SC.flex = true; SC.retL = []; SC.cad = null; }
+  SC.ret = modoScan === 'retiro'; if (SC.ret) { SC.flex = true; SC.retL = []; SC.cad = null; SC.ren = {}; SC.rz = ''; }
   SC.ent = modoScan === 'ent' ? entE : null; if (SC.ent) { SC.flex = true; SC.entL = []; SC.entZ = ls.get('cen-ent-z', 'caba'); }
   $('#scTit').textContent = SC.ent ? 'Recibir de ' + cadNom(SC.ent.cad) : SC.ret ? 'Retira cadete' : SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
   $('#scFin').textContent = SC.ent ? '✅ Confirmar recepción' : SC.ret ? '✅ Confirmar retiro' : SC.alta ? '✅ Listo' : '✅ Terminar control';
@@ -2328,7 +2353,7 @@ function scTotal() {
     const E = SC.retL.map(id => FLEX.find(x => x.id === id)).filter(Boolean), tot = E.reduce((a, x) => a + costoCad(x, SC.cad), 0);
     $('#scCnt').textContent = E.length;
     $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🏍 ' + esc(SC.cad ? cadNom(SC.cad) : 'Elegí el cadete') + '</div>' + E.length + ' paquete' + (E.length === 1 ? '' : 's') + ' <small>· ' + plata(tot) + '</small>' +
-      (E.length ? '<div class="retl">' + E.map(x => '<div><b>' + nroFx(x) + '</b> ' + znChip(x.zona) + ' <span style="opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.dest || x.prov) + '</span><a href="#" data-rq="' + x.id + '">quitar</a></div>').join('') + '</div>' : '');
+      (E.length ? '<div class="retl">' + E.map(x => '<div><b>' + nroFx(x) + '</b> ' + znChip(x.zona) + ' <span style="opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(SC.ren[x.id] ? '📷 ' + SC.ren[x.id] : x.dest || x.prov) + '</span><a href="#" data-rq="' + x.id + '">quitar</a></div>').join('') + '</div>' : '') + sinEscHtml();
     return;
   }
   if (SC && SC.alta) { $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">🔫 Flex sueltos</div>' + (SC.n || 0) + ' cargados <small>· ' + plata(SC.altaTot || 0) + '</small>'; return; }
@@ -2419,12 +2444,35 @@ function pedirCadete() {
     if (SC.modo === 'lector') setTimeout(() => $('#scIn').focus(), 50);
   };
 }
+// paquetes que trajo un cadete y se confirmaron sin escanear, todavía en el centro y no elegidos en este retiro (los más viejos primero)
+const sinEsc = (todas) => FLEX.filter(x => x.pdf === 'cadent-num' && enCentroFx(x) && !SC.retL.includes(x.id) && (todas || !SC.rz || x.zona === SC.rz)).sort((a, b) => a.id < b.id ? -1 : 1);
+function sinEscHtml() {
+  const T = sinEsc(true); if (!SC.cad || !T.length) return '';
+  const Z = ENT_Z.filter(z => T.some(x => x.zona === z)); if (!Z.includes(SC.rz)) SC.rz = Z[0];
+  return '<div style="font-size:13px;opacity:.9;margin-top:6px">🏍 ' + T.length + ' sin escanear de ' + esc([...new Set(T.map(x => x.prov.replace(/^🏍 /, '')))].join(', ')) + '</div><div class="provs">' +
+    (Z.length > 1 ? Z.map(z => '<button data-rz="' + z + '" style="' + (SC.rz === z ? 'background:#fff;color:#0f172a;font-weight:800' : '') + '">' + znTxtEnt(z) + ' <b>' + T.filter(x => x.zona === z).length + '</b></button>').join('') : '') +
+    '<button data-rsin>＋ Agregar sin escanear</button></div>';
+}
+const znTxtEnt = (z) => ({ caba: 'CABA', c1: '1er cordón', c2: '2do cordón', c3: '3er cordón' })[z] || z;
+document.addEventListener('click', (e) => {
+  if (!SC || !SC.ret) return;
+  const z = e.target.closest('#scTot [data-rz]'), m = e.target.closest('#scTot [data-rsin]'); if (!z && !m) return;
+  if (z) SC.rz = z.dataset.rz;
+  if (m) { const L = sinEsc(), v = prompt('¿Cuántos de ' + znTxtEnt(SC.rz) + ' se lleva ' + cadNom(SC.cad) + ' sin escanear? (hay ' + L.length + ')', L.length), k = Math.min(L.length, Math.max(0, parseInt(v, 10) || 0)); L.slice(0, k).forEach(x => SC.retL.push(x.id)); }
+  scTotal(); if (SC.modo === 'lector') $('#scIn').focus();
+});
 function scCodigoRet(id) {
   if (!SC.cad) { pedirCadete(); return; }
   const x = FLEX.find(f => f.id === id), mal = (t) => { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + t); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); };
   if (SC.retL.includes(id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya lo escaneaste'); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  if (Object.values(SC.ren).includes(id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya lo escaneaste'); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
   if (!x && devDe(id)) return mal(devTxt(id).replace(/^↩ /, ''));
-  if (!x) return mal('No está cargado en Flex');
+  if (!x) {                                                    // no figura: es uno de los que trajo un cadete y se confirmaron sin escanear
+    const p = sinEsc()[0]; if (!p) return mal('No está cargado en Flex');
+    SC.ren[p.id] = id; SC.retL.push(p.id); scTotal();
+    scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ de ' + esc(p.prov) + ' ' + znChip(p.zona) + ' ' + plata(costoCad(p, SC.cad)));
+    scHist(id, 'ok'); scFlash('ok'); vibrar(1); sonar(true); return;
+  }
   if (x.sal) return mal('Ya salió con 🏍 ' + esc(cadNom(x.cad)) + ' (' + diaTxt(x.sal) + ')');
   if (x.estado !== 'ok') return mal('No está en el centro (' + (x.estado === 'falta' ? 'no llegó' : 'por llegar') + ')');
   SC.retL.push(id); scTotal();
@@ -2433,7 +2481,7 @@ function scCodigoRet(id) {
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('#scTot [data-rq]'); if (!a || !SC || !SC.ret) return; e.preventDefault();
-  SC.retL = SC.retL.filter(id => id !== a.dataset.rq); scTotal();
+  SC.retL = SC.retL.filter(id => id !== a.dataset.rq); delete SC.ren[a.dataset.rq]; scTotal();
   if (SC.modo === 'lector') $('#scIn').focus();
 });
 async function confirmarRetiro() {
@@ -2443,7 +2491,7 @@ async function confirmarRetiro() {
   if (!confirm('🏍 ¿' + nom + ' se lleva ' + n + ' paquete' + (n === 1 ? '' : 's') + ' (' + plata(tot) + ')?\n\nSe suman a su cuenta. Lo que no escaneaste sigue en el centro.')) return;
   const btn = $('#scFin'); btn.disabled = true; btn.textContent = 'Guardando…';
   try {
-    const r = await api('places/flex', { accion: 'salida', ids: SC.retL, cad: SC.cad });
+    const r = await api('places/flex', { accion: 'salida', ids: SC.retL, cad: SC.cad, ren: SC.ren });
     CAD.c = SC.cad; CAD.cargoLiqs = false;
     cerrarScan(); await cargarFlex(); alert('🏍 Listo: ' + nom + ' se llevó ' + r.n + ' · ' + plata(tot));
   } catch (e) { alert('No se pudo guardar: ' + e.message + '\nProbá de nuevo (lo escaneado sigue en pantalla).'); }
@@ -3088,7 +3136,7 @@ let QR_SEL = new Set(), QR_FALTAN = ls.get('cen-qr-faltan', true);
 // ⏳ proveedores de confianza: sus Flex "por llegar" también salen en los QR (los pasás antes de que lleguen)
 let QR_CONF = new Set(ls.get('cen-qr-confio', []));
 const qrPorLlegar = (x) => x.estado !== 'ok' && x.estado !== 'falta' && !x.sal;
-const qrBase = () => FLEX.filter(x => enCentroFx(x) || (qrPorLlegar(x) && QR_CONF.has(qrProv(x))));
+const qrBase = () => FLEX.filter(x => x.pdf !== 'cadent-num' && enCentroFx(x) || (qrPorLlegar(x) && QR_CONF.has(qrProv(x))));
 async function verQrFlex() {
   modal('<div class="vacio">Cargando los Flex…</div>', () => {});
   try { await Promise.all([cargarFlex(), window.qrcode ? 0 : cargarScript(QR_LIB)]); }
