@@ -1181,16 +1181,18 @@ async function verHistEnt() {
   modal(cab + '<div class="vacio">Cargando…</div>', () => {}, true);
   let L; try { L = (await api('places/flex?cadent=todo')).lista || []; } catch (e) { modal(cab + '<div class="vacio">No se pudo cargar: ' + esc(e.message) + '</div>', () => {}, true); return; }
   const pinta = () => {
-    const quien = [...new Set(L.flatMap(e => [e.cad, e.lleva]).filter(Boolean))];
-    const F = L.filter(e => !HENT_CAD || e.cad === HENT_CAD || e.lleva === HENT_CAD);
-    const ok = F.filter(e => e.conf != null), pend = F.filter(e => e.conf == null);
-    const tot = ok.reduce((a, e) => ({ n: a.n + e.conf, v: a.v + e.conf * (e.precio || 0), c: a.c + e.conf * (e.costo || 0) }), { n: 0, v: 0, c: 0 });
+    const quien = [...new Set(L.flatMap(e => [e.cad, e.lleva].concat(Object.keys(e.rep || {}))).filter(Boolean))];
+    const F = L.filter(e => !HENT_CAD || e.cad === HENT_CAD || e.lleva === HENT_CAD || (e.rep && e.rep[HENT_CAD]));
+    const ok = F.filter(e => e.conf != null && e.conf >= 0), pend = F.filter(e => e.conf == null);
+    const cFila = (e) => e.ids ? (e.cRep || 0) : e.conf * (e.costo || 0), gFila = (e) => e.conf * (e.precio || 0) - cFila(e);
+    const tot = ok.reduce((a, e) => ({ n: a.n + e.conf, v: a.v + e.conf * (e.precio || 0), c: a.c + cFila(e), enC: a.enC + (e.enCentro || 0) }), { n: 0, v: 0, c: 0, enC: 0 });
     const fch = (t) => { const d = new Date(t); return d.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
     const mes = (t) => { const x = new Date(t).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }); return x[0].toUpperCase() + x.slice(1); };
     let html = cab + '<div class="mut">Lo que cada cadete dijo que te dio y lo que confirmaste. Queda fijo: no se puede cambiar.</div>' +
       '<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">' + [['', 'Todos']].concat(quien.map(c => [c, cadNom(c)])).map(([k, t]) =>
         '<button class="chip' + (HENT_CAD === k ? ' on' : '') + '" data-hc="' + k + '" style="padding:6px 12px;border-radius:99px;border:2px solid #cbd5e1;background:' + (HENT_CAD === k ? '#1e293b;color:#fff' : '#fff') + ';font:700 14px system-ui">' + esc(t) + '</button>').join('') + '</div>' +
-      '<div class="kpis gk"><div class="kpi"><b>' + tot.n + '</b><span>paquetes</span></div><div class="kpi"><b>' + plata(tot.v) + '</b><span>les descontaste</span></div><div class="kpi"><b class="gan">' + plata(tot.v - tot.c) + '</b><span>ganaste</span></div></div>';
+      '<div class="kpis gk"><div class="kpi"><b>' + tot.n + '</b><span>paquetes</span></div><div class="kpi"><b>' + plata(tot.v) + '</b><span>les descontaste</span></div><div class="kpi"><b class="gan">' + plata(tot.v - tot.c) + '</b><span>ganaste</span></div></div>' +
+      (tot.enC ? '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#fef9c3;font-weight:700">🏬 ' + tot.enC + ' siguen en el centro, esperando que un cadete los retire</div>' : '');
     if (pend.length) html += '<div class="sub" style="margin-top:14px">⏳ Falta confirmar</div>' + pend.map(e =>
       '<div style="display:flex;align-items:center;gap:8px;padding:10px;border:2px solid #86efac;background:#f0fdf4;border-radius:12px;margin-top:6px"><div style="flex:1"><b>' + esc(cadNom(e.cad)) + '</b> dice que te dio <b>' + e.decl + '</b><div class="mut">' + fch(e.t) + '</div></div><button class="btn" data-hconf="' + e.n + '">Confirmar</button></div>').join('');
     if (!ok.length) html += '<div class="vacio">Todavía no hay paquetes confirmados.</div>';
@@ -1198,14 +1200,16 @@ async function verHistEnt() {
     ok.forEach(e => {
       const m = mes(e.tconf || e.t);
       if (m !== mAnt) {
-        const dm = ok.filter(x => mes(x.tconf || x.t) === m), n = dm.reduce((a, x) => a + x.conf, 0), g = dm.reduce((a, x) => a + x.conf * ((x.precio || 0) - (x.costo || 0)), 0);
+        const dm = ok.filter(x => mes(x.tconf || x.t) === m), n = dm.reduce((a, x) => a + x.conf, 0), g = dm.reduce((a, x) => a + gFila(x), 0);
         html += '<div class="sub" style="margin-top:14px;text-transform:none">' + m + ' · ' + n + ' paquetes · <span class="gan">+' + plata(g) + '</span></div>'; mAnt = m;
       }
       const dif = e.conf !== e.decl ? ' <span style="color:#b45309">(dijo ' + e.decl + ')</span>' : '';
       html += '<div style="padding:10px 12px;border:1px solid #e2e8f0;background:#fff;border-radius:12px;margin-top:6px">' +
-        '<div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">' + esc(cadNom(e.cad)) + ' → ' + e.conf + ' paq.' + dif + '</b><b class="gan">+' + plata(e.conf * ((e.precio || 0) - (e.costo || 0))) + '</b></div>' +
-        '<div class="mut">' + fch(e.tconf || e.t) + ' · ' + (e.lleva ? 'los repartió <b>' + esc(cadNom(e.lleva)) + '</b>' : 'nadie / aparte') + '</div>' +
-        '<div class="mut" style="font-size:13px">−' + plata(e.conf * (e.precio || 0)) + ' a ' + esc(cadNom(e.cad)) + (e.lleva ? ' · +' + plata(e.conf * (e.costo || 0)) + ' a ' + esc(cadNom(e.lleva)) : '') + '</div></div>';
+        '<div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">' + esc(cadNom(e.cad)) + ' → ' + e.conf + ' paq.' + dif + '</b>' + ganTxt(gFila(e)) + '</div>' +
+        '<div class="mut">' + fch(e.tconf || e.t) + ' · ' + (e.ids
+          ? [Object.entries(e.rep || {}).map(([k, v]) => 'se llevó ' + v + ' <b>' + esc(cadNom(k)) + '</b>').join(' · '), e.enCentro ? '<b style="color:#a16207">🏬 ' + e.enCentro + ' en el centro</b>' : ''].filter(Boolean).join(' · ')
+          : (e.lleva ? 'los repartió <b>' + esc(cadNom(e.lleva)) + '</b>' : 'nadie / aparte')) + '</div>' +
+        '<div class="mut" style="font-size:13px">−' + plata(e.conf * (e.precio || 0)) + ' a ' + esc(cadNom(e.cad)) + (cFila(e) ? ' · +' + plata(cFila(e)) + ' a ' + (e.ids ? 'los que los repartieron' : esc(cadNom(e.lleva))) : '') + '</div></div>';
     });
     html += '<button class="big sec" data-m="no" style="margin-top:14px">← Volver</button>';
     modal(html, () => {}, true);
@@ -1217,35 +1221,84 @@ async function verHistEnt() {
 function confirmarEnt(n, volver) {
   const e = CADENT.find(x => x.n === n); if (!e || e.conf != null) return;
   if (!clave() && !pedirClave()) return;
-  const quien = CADETES.find(c => c.id === e.cad) || {}, otros = CADETES.filter(c => c.id !== e.cad && c.activo !== false);
-  let lleva = ls.get('cen-ent-lleva', ''); if (lleva !== '-' && !otros.some(c => c.id === lleva)) lleva = otros[0] ? otros[0].id : '-';
+  const quien = CADETES.find(c => c.id === e.cad) || {};
+  modal('<div style="font-size:20px;font-weight:800">📦 Paquetes de ' + esc(quien.nombre || 'cadete') + '</div>' +
+    '<div class="mut">Anotó que te dio <b>' + e.decl + '</b> · ' + diaTxt(e.t) + ' ' + hhmm(e.t) + (e.nota ? ' · ' + esc(e.nota) : '') + '</div>' +
+    '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:10px;font-size:15px;line-height:1.5">Escaneá con la pistola (o la cámara) los paquetes que te dio: entran al centro <b>uno por uno</b>, con su cordón. ' +
+    'Después elegís si quedan en el centro o se los lleva un cadete.</div>' +
+    (+quien.precioEnt ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.</div>') +
+    '<button class="big ok" id="ceScan" style="margin-top:10px">📷 Escanear los ' + e.decl + ' paquetes</button>' +
+    '<button class="big sec" id="ceCero" style="margin-top:8px;font-size:15px">No me dio ninguno</button>' +
+    '<button class="big sec" data-m="no" style="margin-top:8px">Ahora no</button>', () => volver && volver());
+  $('#ceScan').onclick = (ev) => { ev.stopPropagation(); $('#modal').style.display = 'none'; modalAbierto = false; abrirScan('ent', e); };
+  $('#ceCero').onclick = async (ev) => {
+    ev.stopPropagation();
+    if (!confirm('¿Confirmar que ' + (quien.nombre || 'el cadete') + ' NO te dio ningún paquete (dijo ' + e.decl + ')?\n\nNo se puede cambiar después.')) return;
+    try { await api('places/flex', { accion: 'cadEnt', n: e.n, conf: 0, lleva: '' }); e.conf = 0; $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); if (volver) volver(); }
+    catch (er) { alert('No se pudo: ' + er.message); }
+  };
+}
+/* ---- 📦 RECIBIR ESCANEANDO lo que te trae un cadete: cada paquete entra al centro con su cordón ---- */
+const ENT_Z = ['caba', 'c1', 'c2', 'c3'];
+function scCodigoEnt(id) {
+  const mal = (t) => { scMostrar('mal', '<span class="n">' + numLindo(id) + '</span><br>✕ ' + t); scHist(id, 'mal'); scFlash('mal'); vibrar(3); sonar(false); };
+  if (SC.entL.some(p => p.id === id)) { scMostrar('ya', '<span class="n">' + numLindo(id) + '</span><br>Ya lo escaneaste'); scHist(id, 'ya'); scFlash('ya'); vibrar(2); bip(); return; }
+  const x = FLEX.find(f => f.id === id);
+  if (x) return mal('Ya está cargado: ' + esc(x.prov || '') + ' ' + znChip(x.zona));
+  SC.entL.push({ id, zona: SC.entZ }); scTotal();
+  scMostrar('ok', '<span class="n">' + numLindo(id) + '</span><br>✓ ' + znChip(SC.entZ) + ' · van ' + SC.entL.length + ' de ' + SC.ent.decl);
+  scHist(id, 'ok'); scFlash('ok'); vibrar(1); sonar(true);
+}
+document.addEventListener('click', (e) => {
+  if (!SC || !SC.ent) return;
+  const z = e.target.closest('#scTot [data-ez]'), q = e.target.closest('#scTot [data-eq]'), c = e.target.closest('#scTot [data-ec]');
+  if (!z && !q && !c) return; e.preventDefault();
+  if (z) { SC.entZ = z.dataset.ez; ls.set('cen-ent-z', SC.entZ); }
+  if (q) SC.entL = SC.entL.filter(p => p.id !== q.dataset.eq);
+  if (c) { const p = SC.entL.find(p => p.id === c.dataset.ec); if (p) p.zona = ENT_Z[(ENT_Z.indexOf(p.zona) + 1) % 4]; }
+  scTotal(); if (SC.modo === 'lector') $('#scIn').focus();
+});
+function scTotalEnt() {
+  const L = SC.entL, nom = cadNom(SC.ent.cad);
+  $('#scCnt').textContent = L.length;
+  $('#scTot').innerHTML = '<div style="font-size:16px;font-weight:700;opacity:.9">📦 De ' + esc(nom) + ' · dijo ' + SC.ent.decl + '</div>' + L.length + ' escaneado' + (L.length === 1 ? '' : 's') +
+    (L.length && L.length !== SC.ent.decl ? ' <small style="color:#fdba74">(dijo ' + SC.ent.decl + ')</small>' : '') +
+    '<div style="margin-top:6px;font-size:13px;opacity:.85">Cordón de los que escanees:</div><div class="provs">' +
+    ENT_Z.map(z => '<button data-ez="' + z + '" style="' + (SC.entZ === z ? 'background:#fff;color:#0f172a;font-weight:800' : '') + '">' + ({ caba: 'CABA', c1: '1er cordón', c2: '2do cordón', c3: '3er cordón' })[z] + '</button>').join('') + '</div>' +
+    (L.length ? '<div class="retl">' + L.map(p => '<div><b>' + esc(p.id.slice(-5)) + '</b> <a href="#" data-ec="' + p.id + '" title="Cambiar cordón">' + znChip(p.zona) + '</a><span style="flex:1"></span><a href="#" data-eq="' + p.id + '">✕</a></div>').join('') + '</div>' : '');
+}
+async function confirmarEntScan() {
+  const e = SC.ent, L = SC.entL.slice(), quien = CADETES.find(c => c.id === e.cad) || {};
+  if (!L.length) { if (confirm('No escaneaste ninguno. ¿Salir? (queda pendiente)')) cerrarScan(); return; }
+  const otros = CADETES.filter(c => c.id !== e.cad && c.activo !== false), pr = +quien.precioEnt || 0;
+  let lleva = '';
   const pinta = () => {
-    const k = Math.max(0, Math.round(+($('#ceN') ? $('#ceN').value : e.decl) || 0)), pr = +quien.precioEnt || 0, cl = CADETES.find(c => c.id === lleva), co = cl ? precioCadZ(cl, 'caba') : 0;
-    modal('<div style="font-size:20px;font-weight:800">📦 Paquetes de CABA de ' + esc(quien.nombre || 'cadete') + '</div>' +
-      '<div class="mut">Anotó que te dio <b>' + e.decl + '</b> · ' + diaTxt(e.t) + ' ' + hhmm(e.t) + (e.nota ? ' · ' + esc(e.nota) : '') + '</div>' +
-      '<div class="sub" style="margin-top:12px">¿Cuántos recibiste?</div>' +
-      '<div style="display:flex;gap:8px;align-items:center"><button class="btn" id="ceM" style="font-size:26px;flex:0 0 56px">−</button><input id="ceN" type="number" inputmode="numeric" value="' + k + '" style="flex:1;min-width:0;width:0;box-sizing:border-box;text-align:center;font:800 30px system-ui;padding:8px"><button class="btn" id="ceP" style="font-size:26px;flex:0 0 56px">+</button></div>' +
-      (k !== e.decl ? '<div style="margin-top:6px;color:var(--mal);font-weight:700;text-align:center">⚠ Él dijo ' + e.decl + ': le va a figurar que recibiste ' + k + '</div>' : '') +
-      '<div class="sub" style="margin-top:12px">¿Quién los reparte?</div><div>' + otros.map(c => '<button class="btn" data-cel="' + c.id + '" style="margin:3px;' + (lleva === c.id ? 'background:#0d47a1;color:#fff' : '') + '">🏍 ' + esc(c.nombre) + '</button>').join('') +
-        '<button class="btn" data-cel="-" style="margin:3px;' + (lleva === '-' ? 'background:#0d47a1;color:#fff' : '') + '">Nadie / aparte</button></div>' +
+    const cl = CADETES.find(c => c.id === lleva), cuenta = (z) => L.filter(p => p.zona === z).length;
+    const co = cl ? L.reduce((a, p) => a + precioCadZ(cl, p.zona), 0) : 0;
+    modal('<div style="font-size:20px;font-weight:800">📦 Recibiste ' + L.length + ' de ' + esc(quien.nombre || '') + '</div>' +
+      (L.length !== e.decl ? '<div style="color:var(--mal);font-weight:700">⚠ Él dijo ' + e.decl + ': le va a figurar que recibiste ' + L.length + '</div>' : '') +
+      '<div class="mut">' + ENT_Z.filter(cuenta).map(z => znChip(z) + ' ' + cuenta(z)).join(' · ') + '</div>' +
+      '<div class="sub" style="margin-top:12px">¿Qué hacés con ellos?</div><div>' +
+      '<button class="btn" data-cel="" style="margin:3px;' + (!lleva ? 'background:#0d47a1;color:#fff' : '') + '">🏬 Quedan en el centro</button>' +
+      otros.map(c => '<button class="btn" data-cel="' + c.id + '" style="margin:3px;' + (lleva === c.id ? 'background:#0d47a1;color:#fff' : '') + '">🏍 Se los lleva ' + esc(c.nombre) + '</button>').join('') + '</div>' +
       '<div style="background:#f1f5f9;border-radius:12px;padding:10px;margin-top:10px;font-size:15px;line-height:1.6">' +
-        '🔻 A <b>' + esc(quien.nombre || '') + '</b> se le descuenta ' + k + ' × ' + plata(pr) + ' = <b>' + plata(k * pr) + '</b>' +
-        (cl ? '<br>➕ A <b>' + esc(cl.nombre) + '</b> se le suma ' + k + ' × ' + plata(co) + ' = <b>' + plata(k * co) + '</b>' : '') +
-        '<br>📈 Ganás <b>' + ganTxt(k * (pr - co)) + '</b></div>' +
-      (pr ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.</div>') +
-      '<div class="mut" style="margin-top:8px;text-align:center">Una vez confirmado <b>no se puede cambiar ni borrar</b>. Él lo ve en su app al instante.</div>' +
-      '<button class="big ok" id="ceOk" style="margin-top:8px">✅ Confirmar: recibí ' + k + '</button>' +
-      '<button class="big sec" data-m="no" style="margin-top:8px">Ahora no</button>', () => volver && volver());
-    $('#ceN').oninput = () => { clearTimeout(pinta.t); pinta.t = setTimeout(pinta, 500); };
-    $('#ceM').onclick = (ev) => { ev.stopPropagation(); $('#ceN').value = Math.max(0, k - 1); pinta(); };
-    $('#ceP').onclick = (ev) => { ev.stopPropagation(); $('#ceN').value = k + 1; pinta(); };
-    document.querySelectorAll('[data-cel]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); lleva = b.dataset.cel; ls.set('cen-ent-lleva', lleva); pinta(); });
+        '🔻 A <b>' + esc(quien.nombre || '') + '</b> se le descuenta ' + L.length + ' × ' + plata(pr) + ' = <b>' + plata(L.length * pr) + '</b>' +
+        (cl ? '<br>➕ A <b>' + esc(cl.nombre) + '</b> se le suma <b>' + plata(co) + '</b> (su precio de cada cordón)' :
+          '<br>🏬 Quedan en el centro: cuando venga un cadete, <b>🏍 Retira cadete</b> y escaneás los que se lleva (se le suma a él en ese momento).') +
+        (cl ? '<br>📈 Ganás <b>' + ganTxt(L.length * pr - co) + '</b>' : '') + '</div>' +
+      '<div class="mut" style="margin-top:8px;text-align:center">Una vez confirmado <b>no se puede cambiar ni borrar</b>.</div>' +
+      '<button class="big ok" id="ceOk" style="margin-top:8px">✅ Confirmar: recibí ' + L.length + '</button>' +
+      '<button class="big sec" data-m="no" style="margin-top:8px">← Volver a escanear</button>', () => {});
+    document.querySelectorAll('[data-cel]').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); lleva = b.dataset.cel; pinta(); });
     $('#ceOk').onclick = async (ev) => {
       ev.stopPropagation(); if (!pr && !confirm('No tiene precio por paquete: se le descuenta $0. ¿Seguir?')) return;
-      if (!confirm('¿Confirmar que recibiste ' + k + ' paquete' + (k === 1 ? '' : 's') + ' de ' + (quien.nombre || 'el cadete') + '?\n\nNo se puede cambiar después.')) return;
-      $('#ceOk').disabled = true;
-      try { await api('places/flex', { accion: 'cadEnt', n: e.n, conf: k, lleva: lleva === '-' ? '' : lleva }); e.conf = k; $('#modal').style.display = 'none'; modalAbierto = false; await cargarFlex(); if (volver) volver(); }
-      catch (er) { alert('No se pudo: ' + er.message); $('#ceOk').disabled = false; }
+      $('#ceOk').disabled = true; $('#ceOk').textContent = 'Guardando…';
+      try {
+        const r = await api('places/flex', { accion: 'cadEntScan', n: e.n, paq: L, lleva });
+        e.conf = r.conf; $('#modal').style.display = 'none'; modalAbierto = false; cerrarScan(); await cargarFlex();
+        alert('📦 Listo: ' + r.conf + ' de ' + (quien.nombre || 'el cadete') + (lleva ? ' · se los llevó ' + cadNom(lleva) : ' · quedan en el centro') +
+          (r.ya && r.ya.length ? '\n\n⚠ ' + r.ya.length + ' ya estaban cargados y no se sumaron: ' + r.ya.map(x => x.slice(-5)).join(', ') : ''));
+      } catch (er) { alert('No se pudo: ' + er.message); $('#ceOk').disabled = false; $('#ceOk').textContent = '✅ Confirmar: recibí ' + L.length; }
     };
   };
   pinta();
@@ -2102,7 +2155,7 @@ function scOpciones(ds) {
     ? ds.map((d, i) => '<option value="' + esc(d.deviceId) + '">📷 ' + esc(d.label || 'Cámara ' + (i + 1)) + (d.deviceId === mejorCam(ds) ? ' ★' : '') + '</option>').join('')
     : '<option value="__cam">📷 Cámara</option>');
 }
-async function abrirScan(modoScan) {
+async function abrirScan(modoScan, entE) {
   if (modoScan && typeof modoScan !== 'string') modoScan = '';
   sonidoSiempre(true); audio();                  // destraba el sonido en iPhone (viene de un toque) y suena aunque esté en silencio
   if (tab !== 'cen') verTab('cen');
@@ -2111,8 +2164,9 @@ async function abrirScan(modoScan) {
   SC.flex = VJ ? VJ.tipo === 'flex' : RMODO === 'flex';
   SC.alta = modoScan === 'alta'; if (SC.alta) SC.flex = true;
   SC.ret = modoScan === 'retiro'; if (SC.ret) { SC.flex = true; SC.retL = []; SC.cad = null; }
-  $('#scTit').textContent = SC.ret ? 'Retira cadete' : SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
-  $('#scFin').textContent = SC.ret ? '✅ Confirmar retiro' : SC.alta ? '✅ Listo' : '✅ Terminar control';
+  SC.ent = modoScan === 'ent' ? entE : null; if (SC.ent) { SC.flex = true; SC.entL = []; SC.entZ = ls.get('cen-ent-z', 'caba'); }
+  $('#scTit').textContent = SC.ent ? 'Recibir de ' + cadNom(SC.ent.cad) : SC.ret ? 'Retira cadete' : SC.alta ? 'Flex sueltos' : SC.flex ? 'Controlar Flex' : 'Controlar';
+  $('#scFin').textContent = SC.ent ? '✅ Confirmar recepción' : SC.ret ? '✅ Confirmar retiro' : SC.alta ? '✅ Listo' : '✅ Terminar control';
   $('#scMan').hidden = !SC.alta; $('#scMan').onclick = envioManual;
   if (SC.flex) cargarFlex();
   $('#scan').hidden = false; $('#scCnt').textContent = '0'; $('#scHist').innerHTML = ''; scTotal();
@@ -2130,7 +2184,7 @@ function abrirLector() {
   pararCamara(); SC.modo = 'lector';
   $('#scVidBox').classList.add('lector'); $('#scIco').textContent = '🔫';
   scOpciones(SC.ds); $('#scCam').value = '__lector';
-  scMostrar('', SC.ret ? (SC.cad ? 'Escaneá lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.<br><small>Sin QR (cambio, entrega…): ✍ Envío manual</small>' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
+  scMostrar('', SC.ent ? 'Escaneá los paquetes que te dio <b>' + esc(cadNom(SC.ent.cad)) + '</b>. Elegí el cordón abajo.' : SC.ret ? (SC.cad ? 'Escaneá lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Escaneá el QR de la etiqueta Flex: te pregunto la zona.<br><small>Sin QR (cambio, entrega…): ✍ Envío manual</small>' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Escaneá la etiqueta con el lector (QR o código de barras).');
   setTimeout(() => $('#scIn').focus(), 50);
 }
 async function abrirCamara() {
@@ -2150,7 +2204,7 @@ async function abrirCamara() {
     $('#scCam').value = st.getVideoTracks()[0].getSettings().deviceId || quiero;
     SC.det = await SC.det;
     if (SC.modo !== 'camara') return;
-    scMostrar('', SC.ret ? (SC.cad ? 'Apuntá a lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Apuntá al QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
+    scMostrar('', SC.ent ? 'Apuntá a los paquetes que te dio <b>' + esc(cadNom(SC.ent.cad)) + '</b>.' : SC.ret ? (SC.cad ? 'Apuntá a lo que se lleva ' + esc(cadNom(SC.cad)) + '.' : 'Elegí el cadete.') : SC.alta ? 'Apuntá al QR de la etiqueta Flex: te pregunto la zona.' : VJ ? 'Seguís el control de <b>' + esc(VJ.prov) + '</b>. Escaneá el próximo.' : 'Apuntá al QR o al código de barras de la etiqueta.');
     scLoop();
   } catch (e) {
     if (!SC || SC.modo !== 'camara') return;
@@ -2269,6 +2323,7 @@ document.addEventListener('click', (e) => {
   }
 });
 function scTotal() {
+  if (SC && SC.ent) return scTotalEnt();
   if (SC && SC.ret) {
     const E = SC.retL.map(id => FLEX.find(x => x.id === id)).filter(Boolean), tot = E.reduce((a, x) => a + costoCad(x, SC.cad), 0);
     $('#scCnt').textContent = E.length;
@@ -2307,6 +2362,7 @@ async function scCodigo(raw) {
   if (SC.modo !== 'lector' && id === SC.ultId && ahora - SC.ultT < 3000) return;          // la cámara lo sigue viendo: no repetir
   SC.ultId = id; SC.ultT = ahora;
   if (SC.nomP) { await SC.nomP; SC.nomP = null; }
+  if (SC.ent) return scCodigoEnt(id);
   if (SC.ret) return scCodigoRet(id);
   if (SC.alta) return scCodigoAlta(id, raw, ahora);
   if (SC.flex) return scCodigoFlex(id, ahora);
@@ -2403,12 +2459,14 @@ document.addEventListener('click', (e) => {
   abrirScan();
 });
 $('#scCan').onclick = () => {
+  if (SC && SC.ent) { if (!SC.entL.length || confirm('¿Cancelar? No se guarda nada (queda pendiente).')) cerrarScan(); return; }
   if (SC && SC.ret) { if (!SC.retL.length || confirm('¿Cancelar el retiro? No se guarda nada.')) cerrarScan(); return; }
   if (!VJ || (SC && SC.alta)) { cerrarScan(); return; }
   if (!confirm('¿Cancelar el control de ' + VJ.prov + '?\nSe pierde lo escaneado (no se guardó nada todavía).')) return;
   VJ = null; ls.set('cen-viaje', null); SC.hist = []; $('#scHist').innerHTML = ''; scTotal(); scMostrar('', 'Control cancelado. Elegí otro proveedor o escaneá.');
 };
 $('#scFin').onclick = async () => {
+  if (SC && SC.ent) return confirmarEntScan();
   if (SC && SC.ret) return confirmarRetiro();
   if (SC && SC.alta) { const n = SC.n, tot = SC.altaTot || 0; cerrarScan(); if (n) alert('🔫 Flex sueltos: ' + n + ' cargados · ' + plata(tot)); return; }
   if (!VJ) { cerrarScan(); return; }
