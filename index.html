@@ -460,6 +460,16 @@ function pintarPcs() {
 
 /* ---------- RECIBIDOS (principal) ---------- */
 let CTL = {};                                  // ✓ controlados (📦 Controlar del Lector QR o desde acá)
+// si en un buscador escanean el QR de la etiqueta (con la PC el lector "escribe" {"id":"4886…","sender_id":…} y a veces
+// con símbolos cambiados por el teclado), queda solo el número de envío: el primer número largo (10+ cifras)
+function qrABusca(inp) {
+  const ahora = Date.now();
+  // mientras el lector sigue "tipeando" el resto del QR (llega todo junto), se descarta y queda el número
+  if (inp._qr && ahora < inp._qrHasta) { inp.value = inp._qr; inp._qrHasta = ahora + 300; return; }
+  const v = inp.value, m = v.match(/(\d{10,})\D/);          // el número ya terminó (le sigue otro símbolo)
+  if (!m || !/[^\w\sáéíóúñü.,#-]|sender|id/i.test(v)) return;
+  inp.value = inp._qr = m[1]; inp._qrHasta = ahora + 300;
+}
 let REC = [], recDia = 0, recFiltro = '', recEst = '', recBusca = '', recAbiertas = new Set(ls.get('cen-abiertas', [])), recVistos = null;
 const inicioDia = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
 let STOCK_ACT = 0, STOCK_PC = '', PEDIDO = 0, ultPedido = 0;
@@ -577,7 +587,7 @@ function pintarRec() {
   if ($('#btnReps')) $('#btnReps').onclick = (e) => { e.preventDefault(); verReportes(); };
   if (!$('#recBusca')) { $('#recProvs').hidden = true; $('#recTandas').innerHTML = ''; return; }
   $('#recCab').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { recDia = Math.max(0, recDia + +b.dataset.d); recVistos = null; REC = []; cargarRec(); });
-  $('#recBusca').oninput = (e) => { recBusca = e.target.value.replace(/\s/g, ''); pintarTandas(); };
+  $('#recBusca').oninput = (e) => { qrABusca(e.target); recBusca = e.target.value.replace(/\s/g, ''); pintarTandas(); };
   $('#recProvs').hidden = !REC.length;
   $('#recProvs').innerHTML = '<div class="pchips">' +
     '<span data-p="" class="' + (recFiltro ? 'off' : '') + '" style="background:#3483fa">Todos <b>' + REC.length + '</b></span>' +
@@ -736,7 +746,7 @@ function pintarFlex() {
   $('#actYa').onclick = cargarFlex;
   $('#btnScan').onclick = abrirScan; $('#fxSuel').onclick = () => abrirScan('alta'); $('#fxPdf').onclick = elegirFlexPdf;
   $('#recCab').querySelectorAll('[data-fxa]').forEach(x => x.onclick = () => { if (!clave() && !pedirClave()) return; AJ_ACC[x.dataset.fxa](); });
-  $('#recBusca').oninput = (e) => { recBusca = e.target.value; pintarFlexLista(); };
+  $('#recBusca').oninput = (e) => { qrABusca(e.target); recBusca = e.target.value; pintarFlexLista(); };
   $('#recCab').querySelectorAll('[data-est]').forEach(k => k.onclick = () => { recEst = k.dataset.est; if (recEst === 'sal') recSalDia = ''; pintarFlex(); });
   // proveedores de lo que se está viendo
   const base = est === 'ok' ? enC : est === 'pend' ? porL : FLEX.filter(x => x.sal && diaAR(x.sal) === diaSal());
