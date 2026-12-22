@@ -1374,6 +1374,37 @@ function rangoCadete(k, liqs) {
   const ult = (liqs || []).reduce((a, x) => Math.max(a, x.hasta || 0), 0);
   return [ult, Date.now() + 1];                                  // desde el último pago
 }
+// pagos A CUENTA hechos después del último pago completo: todavía hay que descontarlos de lo "Sin pagar"
+function aCuentaCad(liqs) {
+  const ult = (liqs || []).filter(x => !x.parcial).reduce((a, x) => (x.hasta || 0) > (a.hasta || 0) ? x : a, { hasta: 0, t: 0 });
+  return (liqs || []).filter(x => x.parcial && x.t > ult.t);
+}
+/* ---- 💵 PAGAR UNA PARTE al cadete: baja lo que falta; los envíos siguen "Sin pagar" hasta completar ---- */
+function pagarParteCad(falta, pagarTodo) {
+  const nom = cadNom(CAD.c), deb = falta < 0, F = Math.abs(falta);
+  modal('<div style="font-size:20px;font-weight:800">💵 ' + (deb ? esc(nom) + ' te paga una parte' : 'Pagarle una parte a ' + esc(nom)) + '</div>' +
+    '<div class="mut">' + (deb ? 'Te debe ' : 'Le debés ') + '<b>' + plata(F) + '</b></div>' +
+    '<input id="ppM" type="text" inputmode="numeric" placeholder="$ ¿Cuánto?" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:12px;text-align:center;font:800 30px system-ui;padding:12px;border:2px solid #cbd5e1;border-radius:12px">' +
+    '<div id="ppQ" style="text-align:center;min-height:24px;margin-top:8px;font-weight:700"></div>' +
+    '<button class="big ok" id="ppOk" style="margin-top:8px" disabled>✅ Anotar pago</button><button class="big sec" id="ppNo" style="margin-top:8px">← Volver</button>', () => {});
+  const val = () => +$('#ppM').value.replace(/\D/g, '') || 0;
+  $('#ppM').oninput = () => {
+    const v = val(); $('#ppM').value = v ? plata(v) : '';
+    $('#ppQ').innerHTML = !v ? '' : v > F ? '<span style="color:var(--mal)">⚠ Es más de lo que ' + (deb ? 'te debe' : 'le debés') + '</span>' : v === F ? 'Queda todo pagado ✓' : 'Le quedan ' + (deb ? 'por pagarte ' : 'por cobrar ') + plata(F - v);
+    $('#ppOk').disabled = !v || v > F; $('#ppOk').textContent = '✅ Anotar pago' + (v ? ' de ' + plata(v) : '');
+  };
+  $('#ppNo').onclick = (e) => { e.stopPropagation(); verCadete('pend'); };
+  $('#ppOk').onclick = async (e) => {
+    e.stopPropagation(); const v = val(); if (!v || v > F) return;
+    $('#ppOk').disabled = true; $('#ppOk').textContent = 'Guardando…';
+    try {
+      if (v === F) await pagarTodo();
+      else CAD.liqs = (await api('places/flex', { accion: 'cadetePago', parcial: 1, monto: deb ? -v : v, cad: CAD.c })).liqs;
+      verCadete('pend');
+    } catch (er) { alert('No se pudo: ' + er.message); $('#ppOk').disabled = false; $('#ppOk').textContent = '✅ Anotar pago de ' + plata(v); }
+  };
+  setTimeout(() => $('#ppM') && $('#ppM').focus(), 50);
+}
 let CAD = { k: 'pend', liqs: [], c: ls.get('cen-cad-ult', '') };
 async function verCadete(k, desde, hasta) {
   CAD.k = k || CAD.k || 'pend';
@@ -1396,6 +1427,8 @@ async function verCadete(k, desde, hasta) {
   const per = (d ? fechaTxt(d) : 'el principio') + ' al ' + fechaTxt(Math.min(h, Date.now()));
   const AJ = (j.extras || []).map(x => ({ txt: 'Repartió ' + x.conf + ' de CABA de ' + cadNom(x.cad) + ' (' + fechaTxt(x.tconf) + ')', n: x.conf, u: x.costo, m: x.conf * x.costo }))
     .concat((j.descs || []).map(x => ({ txt: 'Te dio ' + x.conf + ' de CABA (' + fechaTxt(x.tconf) + (x.decl !== x.conf ? ', dijo ' + x.decl : '') + ')', n: x.conf, u: x.precio, m: -x.conf * x.precio })));
+  const PC = aCuentaCad(CAD.liqs), aCta = PC.reduce((a, x) => a + x.monto, 0);
+  if (CAD.k === 'pend') PC.forEach(x => AJ.push({ txt: (x.monto < 0 ? 'Te pagó a cuenta (' : 'Pagado a cuenta (') + fechaTxt(x.t) + ')', n: 0, u: null, m: -x.monto }));
   const totEnv = total; total = totEnv + AJ.reduce((a, x) => a + x.m, 0);
   const pendEnt = CADENT.filter(x => x.cad === CAD.c && x.conf == null);
   const r = { desde: d, hasta: Math.min(h, Date.now()), per, envios: E, zonas: Z, total, totEnv, ajustes: AJ, nombre: cadNom(CAD.c) };
@@ -1405,16 +1438,18 @@ async function verCadete(k, desde, hasta) {
     (CADETES.length > 1 ? '<div class="rango">' + CADETES.map(c => '<button data-cc="' + c.id + '"' + (c.id === CAD.c ? ' class="on"' : '') + ' style="font-size:14px">🏍 ' + esc(c.nombre) + '</button>').join('') + '</div>' : '') +
     '<div class="rango">' + [['pend', 'Sin pagar'], ['hoy', 'Hoy'], ['semana', 'Esta semana'], ['pasada', 'Semana pasada'], ['otro', 'Fechas…']].map(([kk, t]) => '<button data-cr="' + kk + '"' + (CAD.k === kk ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>' +
     (CAD.k === 'otro' ? '<div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input type="date" id="cdD" value="' + (d ? diaAR(d) : hoyISO) + '" style="flex:1;padding:8px"><span>al</span><input type="date" id="cdH" value="' + diaAR(Math.min(h, Date.now())) + '" style="flex:1;padding:8px"><button class="btn" id="cdVer">Ver</button></div>' : '') +
-    '<div style="margin:10px 0;background:#fff7ed;border-radius:12px;padding:12px;text-align:center"><div class="mut">Del ' + per + ' · ' + E.length + ' envíos</div><b style="font-size:30px;color:' + (total < 0 ? '#166534' : '#9a3412') + '">' + plata(Math.abs(total)) + '</b><div class="mut">' + (total < 0 ? '<b>te debe ' + esc(cadNom(CAD.c)) + '</b> (los paquetes de CABA que te dio superan lo que se llevó)' : 'a pagarle al cadete') + '</div></div>' +
+    '<div style="margin:10px 0;background:#fff7ed;border-radius:12px;padding:12px;text-align:center"><div class="mut">Del ' + per + ' · ' + E.length + ' envíos</div><b style="font-size:30px;color:' + (total < 0 ? '#166534' : '#9a3412') + '">' + plata(Math.abs(total)) + '</b><div class="mut">' + (total < 0 ? '<b>te debe ' + esc(cadNom(CAD.c)) + '</b>' : CAD.k === 'pend' && aCta ? '<b>falta pagarle</b> · ya le diste ' + plata(aCta) + ' a cuenta' : 'a pagarle al cadete') + '</div></div>' +
     '<table class="gtab"><tr><th>Zona</th><th>Envíos</th><th>Precio</th><th>Subtotal</th></tr>' + ['caba', 'c1', 'c2', 'c3', ''].filter(z => Z[z]).map(z => '<tr><td>' + znChip(z) + '</td><td>' + Z[z].n + '</td><td>' + plata(Z[z].u) + '</td><td><b>' + plata(Z[z].m) + '</b></td></tr>').join('') +
-      AJ.map(x => '<tr style="background:' + (x.m < 0 ? '#fef2f2' : '#f0fdf4') + '"><td colspan="2">' + (x.m < 0 ? '🔻 ' : '➕ ') + esc(x.txt) + '</td><td>' + plata(x.u) + '</td><td><b style="color:' + (x.m < 0 ? 'var(--mal)' : 'var(--ok)') + '">' + (x.m < 0 ? '−' : '+') + plata(Math.abs(x.m)) + '</b></td></tr>').join('') +
+      AJ.map(x => '<tr style="background:' + (x.m < 0 ? '#fef2f2' : '#f0fdf4') + '"><td colspan="2">' + (x.m < 0 ? '🔻 ' : '➕ ') + esc(x.txt) + '</td><td>' + (x.u == null ? '' : plata(x.u)) + '</td><td><b style="color:' + (x.m < 0 ? 'var(--mal)' : 'var(--ok)') + '">' + (x.m < 0 ? '−' : '+') + plata(Math.abs(x.m)) + '</b></td></tr>').join('') +
       '<tr><th>Total</th><th>' + E.length + '</th><th></th><th>' + plata(total) + '</th></tr></table>' +
       (pendEnt.length ? pendEnt.map(x => '<button class="aviso" data-cent2="' + x.n + '" style="background:#dcfce7;color:#14532d;border-color:#86efac;margin-top:6px">⏳ Dice que te dio <b>' + x.decl + '</b> de CABA (' + fechaTxt(x.t) + ') · sin confirmar, todavía no se descuenta · <u>Confirmar</u></button>').join('') : '') +
     '<div class="sub" style="margin-top:10px">Detalle</div><div class="lista-m" style="max-height:24vh">' + (E.length ? E.map(x => '<div class="mov"><div style="flex:1"><span style="font:600 13px ui-monospace,monospace">' + numLindo(x.id) + '</span> ' + znChip(x.zona) +
       '<div class="mut">' + fechaTxt(x.sal || x.tc) + ' · ' + esc([x.dest, x.barrio || x.partido || x.loc].filter(Boolean).join(' · ') || x.prov) + '</div></div><b>' + plata(x.c) + '</b></div>').join('') : '<div class="vacio">No hay envíos en ese período.</div>') + '</div>' +
     (E.length || AJ.length ? '<button class="big ok" id="cdPdf" style="margin-top:10px">📤 Mandar hoja al cadete (PDF)</button>' +
-      '<button class="big" id="cdPag" style="margin-top:8px;background:#e65100;color:#fff">' + (total < 0 ? '✅ Marcar que te pagó ' + plata(-total) : '✅ Marcar como pagado ' + plata(total)) + '</button>' : '') +
-    (CAD.liqs.length ? '<div class="sub" style="margin-top:12px">Pagos al cadete</div>' + CAD.liqs.slice().reverse().slice(0, 8).map(x => '<div class="mov"><div style="flex:1">💵 ' + fechaTxt(x.desde || x.t) + ' al ' + fechaTxt(x.hasta) + ' · ' + x.n + ' envíos<div class="mut">pagado ' + diaTxt(x.t) + '</div></div><b>' + plata(x.monto) + '</b> <a href="#" data-lb="' + x.t + '" style="color:var(--mal);font-size:12px;margin-left:6px">borrar</a></div>').join('') : '') +
+      (CAD.k !== 'pend' && PC.length ? '<div class="mut" style="margin-top:8px;text-align:center">Hay pagos a cuenta: para pagar entrá en <b>Sin pagar</b>, donde ya están descontados.</div>' :
+      '<button class="big" id="cdPag" style="margin-top:8px;background:#e65100;color:#fff">' + (total < 0 ? '✅ Marcar que te pagó ' + plata(-total) : '✅ ' + (PC.length ? 'Pagar lo que falta ' : 'Marcar como pagado ') + plata(total)) + '</button>') +
+      (CAD.k !== 'pend' || total ? '<button class="big" id="cdPar" style="margin-top:8px;background:#fff7ed;color:#9a3412;border:2px solid #e65100">💵 ' + (total < 0 ? 'Me pagó una parte' : 'Pagar una parte') + '</button>' : '') : '') +
+    (CAD.liqs.length ? '<div class="sub" style="margin-top:12px">Pagos al cadete</div>' + CAD.liqs.slice().reverse().slice(0, 8).map(x => '<div class="mov"><div style="flex:1">💵 ' + (x.parcial ? '<b>A cuenta</b>' : fechaTxt(x.desde || x.t) + ' al ' + fechaTxt(x.hasta) + ' · ' + x.n + ' envíos') + '<div class="mut">' + (x.monto < 0 ? 'te pagó ' : 'pagado ') + diaTxt(x.t) + '</div></div><b>' + plata(x.monto) + '</b> <a href="#" data-lb="' + x.t + '" style="color:var(--mal);font-size:12px;margin-left:6px">borrar</a></div>').join('') : '') +
     '<button class="big sec" id="cdApp" style="margin-top:10px">👥 Cadetes y su app (usuario y clave)</button>' +
     '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
   $('#cdApp').onclick = (e) => { e.stopPropagation(); verCadetes(); };
@@ -1432,10 +1467,12 @@ async function verCadete(k, desde, hasta) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
     } catch (er) { if (er && er.name !== 'AbortError') alert('No se pudo: ' + er.message); }
   };
+  const pagarTodo = async () => { CAD.liqs = (await api('places/flex', { accion: 'cadetePago', desde: d, hasta: r.hasta, monto: total, n: E.length, cad: CAD.c })).liqs; };
+  if ($('#cdPar')) $('#cdPar').onclick = async (e) => { e.stopPropagation(); if (CAD.k !== 'pend') { await verCadete('pend'); if ($('#cdPar')) $('#cdPar').click(); return; } pagarParteCad(total, pagarTodo); };
   if ($('#cdPag')) $('#cdPag').onclick = async (e) => {
     e.stopPropagation();
     if (!confirm((total < 0 ? '¿Marcar que ' + cadNom(CAD.c) + ' te pagó ' + plata(-total) : '¿Marcar como pagado al cadete ' + plata(total)) + ' (' + E.length + ' envíos del ' + per + ')?')) return;
-    try { const k2 = await api('places/flex', { accion: 'cadetePago', desde: d, hasta: r.hasta, monto: total, n: E.length, cad: CAD.c }); CAD.liqs = k2.liqs; verCadete('pend'); } catch (er) { alert('No se pudo: ' + er.message); }
+    try { $('#cdPag').disabled = true; await pagarTodo(); verCadete('pend'); } catch (er) { alert('No se pudo: ' + er.message); }
   };
   document.querySelectorAll('[data-lb]').forEach(a => a.onclick = async (e) => {
     e.preventDefault(); e.stopPropagation(); if (!confirm('¿Borrar este pago al cadete?')) return;
@@ -1453,7 +1490,7 @@ function cadetePdf(r, jsPDF) {
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(limpio('Envios Flex - ' + (r.nombre || 'Cadete')), M, 13);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(limpio('Del ' + r.per + '  ·  ' + r.envios.length + ' envios'), M, 21);
   doc.setFillColor(255, 247, 237); doc.roundedRect(M, 34, W - 2 * M, 20, 3, 3, 'F');
-  doc.setTextColor(154, 52, 18); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('TOTAL A PAGAR', M + 5, 42);
+  doc.setTextColor(154, 52, 18); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text((r.ajustes || []).some(a => a.u == null) ? 'FALTA PAGAR' : 'TOTAL A PAGAR', M + 5, 42);
   doc.setFontSize(22); doc.text(limpio(plata(r.total)), W - M - 5, 48, { align: 'right' });
   y = 64;
   doc.setTextColor(30, 41, 59); doc.setFontSize(12); doc.text('Por zona', M, y); y += 6;
@@ -1465,7 +1502,7 @@ function cadetePdf(r, jsPDF) {
     doc.text(zn(z), cols[0], y); doc.text(String(x.n), cols[1], y); doc.text(limpio(plata(x.u)), cols[2], y); doc.setFont('helvetica', 'bold'); doc.text(limpio(plata(x.m)), cols[3], y, { align: 'right' }); y += 7;
   });
   (r.ajustes || []).forEach(a => { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(a.m < 0 ? 185 : 21, a.m < 0 ? 28 : 128, a.m < 0 ? 28 : 61);
-    doc.text(limpio(a.txt), cols[0], y); doc.text(limpio(plata(a.u)), cols[2], y); doc.setFont('helvetica', 'bold'); doc.text((a.m < 0 ? '-' : '+') + limpio(plata(Math.abs(a.m))), cols[3], y, { align: 'right' }); y += 7; });
+    doc.text(limpio(a.txt), cols[0], y); if (a.u != null) doc.text(limpio(plata(a.u)), cols[2], y); doc.setFont('helvetica', 'bold'); doc.text((a.m < 0 ? '-' : '+') + limpio(plata(Math.abs(a.m))), cols[3], y, { align: 'right' }); y += 7; });
   doc.setTextColor(30, 41, 59);
   doc.line(M, y - 4, W - M, y - 4); doc.setFont('helvetica', 'bold'); doc.text('Total', cols[0], y); doc.text(String(r.envios.length), cols[1], y); doc.text(limpio(plata(r.total)), cols[3], y, { align: 'right' }); y += 12;
   doc.setFontSize(12); doc.text('Detalle de envios', M, y); y += 6;
