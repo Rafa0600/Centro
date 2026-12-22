@@ -202,6 +202,20 @@
   .trab:active { background:#f6f7f9; }
   .ok-g { color:var(--ok); }
   #modal > div { max-height:88vh; overflow:auto; }
+  /* pantalla completa (Ganancias): ocupa todo, respeta la isla / barra del iPhone y del Android */
+  #modal.full { padding:0; background:var(--bg, #f1f5f9); }
+  #modal.full > div { max-width:none; width:100%; height:100%; max-height:none; border-radius:0; box-sizing:border-box;
+    padding:calc(10px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+  #modal.full .fhead { position:sticky; top:calc(-10px - env(safe-area-inset-top)); z-index:2; background:#fff; display:flex; align-items:center; gap:8px;
+    margin:calc(-10px - env(safe-area-inset-top)) -14px 8px; padding:calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom:1px solid #e2e8f0; }
+  #modal.full .fhead b { flex:1; font-size:20px; } #modal.full .fhead button { border:0; background:#e2e8f0; border-radius:10px; padding:8px 12px; font:700 15px system-ui; cursor:pointer; }
+  #modal > div { max-width:min(560px, 100%); }
+  .gtot .gan { font-size:26px; }
+  .kpis.gk { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .kpis.gk .kpi { text-align:center; padding:8px 4px; min-width:0; }
+  .kpis.gk .kpi b { font-size:clamp(14px, 4.6vw, 22px) !important; overflow:hidden; text-overflow:ellipsis; }
+  .gtab td, .gtab th { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .gtab td:first-child, .gtab th:first-child { white-space:normal; }
   .big:disabled { opacity:.6; }
   .big.sec { background:#eef1f5; color:var(--tx); }
   @keyframes nuevo { from { background:#fff59d; } to { background:transparent; } }
@@ -320,7 +334,7 @@
 </head>
 <body>
 <header>
-  <div class="top"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🏬 Más Que Blanco</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Ajustes">⚙</button></div>
+  <div class="top"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">🏬 Más Que Blanco</b><span id="pcs"></span><button id="instalar" hidden>⬇</button><button id="cfg" title="Menú" style="font-size:22px;font-weight:900;line-height:1">⋮</button></div>
 </header>
 <nav>
   <button data-tab="cen" class="on"><span>📦</span>En el centro</button>
@@ -1115,7 +1129,7 @@ const DIA_MS = 86400000;
 const diaAR = (t) => new Date(t - 3 * 3600000).toISOString().slice(0, 10);
 const diaLindo = (d) => { const f = new Date(d + 'T12:00:00'); return DIAS[f.getDay()] + ' ' + f.getDate() + '/' + (f.getMonth() + 1); };
 async function verGanancias() {
-  modal('<div class="vacio">Calculando ganancias…</div>', () => {});
+  modal('<div class="fhead"><button data-m="no">← Volver</button><b>📈 Ganancias Flex</b></div><div class="vacio">Calculando ganancias…</div>', () => {}, true);
   let j; try { j = await api('places/flex?gan=120'); } catch (e) { modal('<div class="vacio">⚠ ' + esc(e.message) + '</div><button class="big sec" data-m="no">Cerrar</button>', () => {}); return; }
   const D = {}, Z = {};
   (j.dias || []).forEach(r => {
@@ -1128,8 +1142,8 @@ async function verGanancias() {
   const lunes = (() => { const f = new Date(hoy + 'T12:00:00'); f.setDate(f.getDate() - ((f.getDay() + 6) % 7)); return f.toISOString().slice(0, 10); })();
   const sem = Object.values(D).filter(x => x.dia >= lunes).reduce((a, x) => a + g(x), 0), mes = Object.values(D).filter(x => x.dia.slice(0, 7) === hoy.slice(0, 7)).reduce((a, x) => a + g(x), 0);
   const max = Math.max(1, ...dias.map(g));
-  modal('<div style="font-size:20px;font-weight:800">📈 Ganancias Flex</div><div class="mut">Lo que cobrás menos lo que te cobra el envío (solo lo que ya llegó).</div>' +
-    '<div class="kpis"><div class="kpi"><b class="gan" style="font-size:20px">' + plata(g(D[hoy] || { v: 0, c: 0 })) + '</b><span>hoy</span></div><div class="kpi"><b class="gan" style="font-size:20px">' + plata(sem) + '</b><span>esta semana</span></div>' +
+  modal('<div class="fhead"><button data-m="no">← Volver</button><b>📈 Ganancias Flex</b></div><div class="mut">Lo que cobrás menos lo que te cobra el envío (solo lo que ya llegó).</div>' +
+    '<div class="kpis gk"><div class="kpi"><b class="gan" style="font-size:20px">' + plata(g(D[hoy] || { v: 0, c: 0 })) + '</b><span>hoy</span></div><div class="kpi"><b class="gan" style="font-size:20px">' + plata(sem) + '</b><span>esta semana</span></div>' +
       '<div class="kpi"><b class="gan" style="font-size:20px">' + plata(mes) + '</b><span>este mes</span></div></div>' +
     '<div class="sub" style="margin-top:12px">👥 Por cliente · quién te deja más plata</div><div class="rango" id="gcR">' + [['sem', 'Esta semana'], ['pas', 'Semana pasada'], ['mes', 'Este mes'], ['30', '30 días']].map(([k, t]) => '<button data-gcr="' + k + '"' + (GCLI_K === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div><div id="gcli"><div class="vacio">Calculando…</div></div>' +
     '<div class="sub" style="margin-top:12px">Últimos 30 días</div><div class="gbar">' + dias.map((x, i) => '<div title="' + diaLindo(x.dia) + ': ' + plata(g(x)) + ' (' + x.n + ' envíos)"><i style="height:' + Math.round(g(x) / max * 100) + '%"></i><small>' + (i % 3 === 2 ? Number(x.dia.slice(8)) : '&nbsp;') + '</small></div>').join('') + '</div>' +
@@ -1138,7 +1152,7 @@ async function verGanancias() {
       '<tr><th>Total</th><th>' + tot.n + '</th><th>' + plata(tot.v) + '</th><th>' + plata(tot.c) + '</th><th>' + ganTxt(g(tot)) + '</th></tr></table>' +
     '<div class="sub" style="margin-top:12px">Por día</div><div class="lista-m" style="max-height:30vh"><table class="gtab">' +
       Object.values(D).sort((a, b) => b.dia.localeCompare(a.dia)).map(x => '<tr><td>' + diaLindo(x.dia) + '</td><td>' + x.n + ' env.</td><td>' + plata(x.v) + '</td><td>' + ganTxt(g(x)) + '</td></tr>').join('') + '</table></div>' +
-    '<button class="big sec" data-m="no" style="margin-top:10px">Cerrar</button>', () => {});
+    '<button class="big sec" data-m="no" style="margin-top:10px">← Volver</button>', () => {}, true);
   pintarGcli();
 }
 /* ---- 📦 CONFIRMAR paquetes de CABA que te dio un cadete: una sola vez, después no se cambia ---- */
@@ -1161,7 +1175,7 @@ function confirmarEnt(n, volver) {
         '🔻 A <b>' + esc(quien.nombre || '') + '</b> se le descuenta ' + k + ' × ' + plata(pr) + ' = <b>' + plata(k * pr) + '</b>' +
         (cl ? '<br>➕ A <b>' + esc(cl.nombre) + '</b> se le suma ' + k + ' × ' + plata(co) + ' = <b>' + plata(k * co) + '</b>' : '') +
         '<br>📈 Ganás <b>' + ganTxt(k * (pr - co)) + '</b></div>' +
-      (pr ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⚙ → 🏍 Cadetes → Mis cadetes.</div>') +
+      (pr ? '' : '<div style="color:var(--mal);font-weight:700;margin-top:6px">⚠ ' + esc(quien.nombre || '') + ' no tiene precio por paquete: ponéselo en ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.</div>') +
       '<div class="mut" style="margin-top:8px;text-align:center">Una vez confirmado <b>no se puede cambiar ni borrar</b>. Él lo ve en su app al instante.</div>' +
       '<button class="big ok" id="ceOk" style="margin-top:8px">✅ Confirmar: recibí ' + k + '</button>' +
       '<button class="big sec" data-m="no" style="margin-top:8px">Ahora no</button>', () => volver && volver());
@@ -1204,7 +1218,7 @@ async function pintarGcli() {
   const ce = (j.cadent || []).map(x => ({ nom: cadNom(x.cad), n: x.n, v: x.v || 0, c: x.c || 0 }));
   const tot = L.concat(ce).reduce((a, x) => ({ n: a.n + x.n, v: a.v + x.v, c: a.c + x.c }), { n: 0, v: 0, c: 0 });
   const pierde = L.filter(c => Object.values(c.z).some(z => g(z) < 0));
-  box.innerHTML = '<div style="background:' + (g(tot) >= 0 ? '#f0fdf4' : '#fef2f2') + ';border-radius:12px;padding:10px;text-align:center;margin:6px 0"><span class="mut">' + tot.n + ' envíos · cobraste ' + plata(tot.v) + ' · te costó ' + plata(tot.c) + '</span><br><b style="font-size:26px">' + ganTxt(g(tot)) + '</b></div>' +
+  box.innerHTML = '<div class="gtot" style="background:' + (g(tot) >= 0 ? '#f0fdf4' : '#fef2f2') + ';border-radius:12px;padding:10px;text-align:center;margin:6px 0"><span class="mut">' + tot.n + ' envíos · cobraste ' + plata(tot.v) + ' · te costó ' + plata(tot.c) + '</span><br><b style="font-size:26px">' + ganTxt(g(tot)) + '</b></div>' +
     (pierde.length ? '<div style="background:#fef2f2;color:#991b1b;border-radius:10px;padding:8px;font-size:14px;margin-bottom:6px">⚠ Perdés plata en alguna zona con: <b>' + pierde.map(c => esc(nom(c))).join(', ') + '</b></div>' : '') +
     (L.length || ce.length ? L.map((c, i) => '<details class="gcl"' + (g(c) < 0 ? ' style="border-color:#fca5a5"' : '') + '><summary><span class="gpos">' + (i + 1) + '</span><span style="flex:1;min-width:0"><b>' + esc(nom(c)) + '</b>' + (ofi(c) && ofi(c) !== nom(c) ? ' <small class="mut">🏷 ' + esc(ofi(c)) + '</small>' : '') +
         '<small class="mut" style="display:block">' + c.n + ' envíos · ' + plata(Math.round(g(c) / (c.n || 1))) + ' por envío' + (Object.values(c.z).some(z => g(z) < 0) ? ' · <b style="color:var(--mal)">⚠ pierde en una zona</b>' : '') + '</small></span><b>' + ganTxt(g(c)) + '</b></summary>' +
@@ -1527,7 +1541,7 @@ async function enviarDeuda(c, volver) {
   if (m.saldo <= 0) { modal('<div class="vacio">✓ ' + esc(nombre) + ' no debe nada ahora (' + (m.saldo < 0 ? 'tiene ' + plata(-m.saldo) + ' a favor' : 'está al día') + ').</div><button class="big sec" data-m="no">Cerrar</button>', () => volver && volver()); return; }
   const txt0 = textoDeuda(nombre, m.saldo, FLEX_BANCO);
   const inp = 'display:block;width:100%;box-sizing:border-box;padding:12px;border:2px solid #cbd5e1;border-radius:10px;margin-top:6px;';
-  modal('<div style="font-size:20px;font-weight:800">💬 Enviar deuda · ' + esc(nombreCli(c)) + '</div>' + (oficialDe(c) ? '<div class="mut">🏷 Le llega como <b>' + esc(oficialDe(c)) + '</b></div>' : '<div class="mut" style="color:#b45309">🏷 Sin nombre oficial: le llega como «' + esc(nombreCli(c)) + '». Ponéselo en ⚙ → Clientes.</div>') +
+  modal('<div style="font-size:20px;font-weight:800">💬 Enviar deuda · ' + esc(nombreCli(c)) + '</div>' + (oficialDe(c) ? '<div class="mut">🏷 Le llega como <b>' + esc(oficialDe(c)) + '</b></div>' : '<div class="mut" style="color:#b45309">🏷 Sin nombre oficial: le llega como «' + esc(nombreCli(c)) + '». Ponéselo en ⋮ (arriba) → Clientes.</div>') +
     '<div style="margin:8px 0;background:#fef2f2;border-radius:12px;padding:10px;text-align:center"><span class="mut">Saldo pendiente</span><br><b style="font-size:28px;color:var(--mal)">' + plata(m.saldo) + '</b></div>' +
     '<label class="mut" style="font-weight:700">WhatsApp del cliente</label><input id="deTel" inputmode="tel" placeholder="ej. 11 5555-1234" value="' + esc(cl.tel || '') + '" style="' + inp + '">' +
     '<div class="mut" style="font-size:12px;margin-top:2px">Queda guardado para la próxima. Vacío = elegís el contacto en WhatsApp.</div>' +
@@ -2278,7 +2292,7 @@ async function bajarNombres() { try { const j = await api('places/nombres'); if 
 /* ---- 🏍 RETIRA CADETE: elegís el cadete una vez y escaneás lo que se lleva; recién al confirmar se le suma a su cuenta ---- */
 function pedirCadete() {
   const act = CADETES.filter(c => c.activo !== false), box = $('#scZona');
-  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⚙ Ajustes (arriba) → 🏍 Cadetes → Mis cadetes.'); return; }
+  if (!act.length) { cerrarScan(); alert('Primero cargá un cadete: ⋮ (arriba) → 🏍 Cadetes → Mis cadetes.'); return; }
   box.innerHTML = '<div style="color:#fff;text-align:center;font:800 21px system-ui">🏍 ¿Qué cadete retira?</div>' +
     act.map(c => '<button data-pc="' + c.id + '" style="background:#1e293b;color:#fff;justify-content:center">🏍 ' + esc(c.nombre) + '</button>').join('') +
     '<button data-pc="" style="background:#374151;color:#fff;font-size:16px;justify-content:center">Cancelar</button>';
@@ -2704,7 +2718,8 @@ function confirmarEnvio(envios) {
   });
 }
 let modalAbierto = false;
-function modal(html, cb) {
+function modal(html, cb, full) {
+  $('#modal').classList.toggle('full', !!full); $('#modal > div').scrollTop = 0;
   $('#modal > div').innerHTML = html; $('#modal').style.display = 'flex'; modalAbierto = true;
   $('#modal').onclick = (e) => {
     const b = e.target.closest('[data-m]');
@@ -3088,7 +3103,7 @@ let AJ = null;
 async function abrirAjustes() {
   if (!clave() && !pedirClave()) return;
   const m = document.createElement('div'); m.className = 'aj';
-  m.innerHTML = '<div class="hoja"><h3>⚙ Ajustes <button class="btn" data-a="cerrar">Listo</button></h3><div id="ajc"><div class="vacio">Cargando…</div></div></div>';
+  m.innerHTML = '<div class="hoja"><h3>⋮ Menú <button class="btn" data-a="cerrar">Listo</button></h3><div id="ajc"><div class="vacio">Cargando…</div></div></div>';
   if (!FLEX_T) cargarFlex().catch(() => {});
   m.addEventListener('click', (e) => { if (e.target === m) m.remove(); });
   document.body.appendChild(m);
@@ -3102,8 +3117,7 @@ function pintarAjustes(m) {
   const b = (id, ic, t, d) => '<button class="masb" data-aj="' + id + '"><span>' + ic + '</span><div><b>' + t + '</b><small>' + d + '</small></div></button>';
   const grupo = (k, tit, sub, html) => '<details class="grp" data-g="' + k + '"' + (AJ_ABIERTOS.has(k) ? ' open' : '') + '><summary>' + tit + ' <small>' + sub + '</small></summary>' + html + '</details>';
   const avTxt = ({ mios: 'solo lo que mando yo', todos: 'todos los PDF', no: 'ninguno' })[ls.get('cen-avisos', 'mios')];
-  c.innerHTML = '<div class="ajtop">' + AJ_TOP.map(([k, ic, t]) => '<button data-aj="' + k + '"><span>' + ic + '</span>' + t + '</button>').join('') + '</div>' +
-    '<input type="search" id="ajBusca" placeholder="🔍 Buscar: cadete, precio, QR, clave…" value="' + esc(AJ_BUSCA) + '" autocomplete="off">' +
+  c.innerHTML = '<input type="search" id="ajBusca" placeholder="🔍 Buscar: cadete, precio, QR, clave…" value="' + esc(AJ_BUSCA) + '" autocomplete="off">' +
     '<div id="ajRes"></div><div id="ajGrupos">' +
     AJ_GRUPOS.slice(0, 3).map(([k, t, d, xs]) => grupo(k, t, d, xs.map(x => b(...x)).join(''))).join('') +
     grupo('acc', '🔑 Accesos de clientes a su app', AJ.cuentas.length + ' clientes · usuario y clave de «Mis paquetes»', accesosHtml()) +
